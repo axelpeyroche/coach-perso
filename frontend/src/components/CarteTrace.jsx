@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getTerrains, getTrace } from "../api";
 import { nombre } from "../carnet";
@@ -221,16 +222,53 @@ ${pts}
   return new File([contenu], `${base || "trace"}.gpx`, { type: "application/gpx+xml" });
 }
 
-// Sur iPhone, la feuille de partage propose l'appli qui lit les GPX (WorkOutDoors…) ; ailleurs, simple téléchargement
-async function ouvrirGpx(fichier) {
-  if (navigator.canShare?.({ files: [fichier] })) {
-    try { await navigator.share({ files: [fichier] }); return; }
-    catch (e) { if (e?.name === "AbortError") return; }
-  }
+// Même méthode que l'export des itinéraires : un vrai .gpx téléchargé. Sur iPhone, Safari l'affiche
+// et propose de l'ouvrir dans WorkOutDoors (ou l'appli qui lit les GPX) ; la feuille de partage, elle, ne le propose pas.
+function telechargerGpx(fichier) {
   const url = URL.createObjectURL(fichier);
   const a = document.createElement("a");
   a.href = url; a.download = fichier.name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Applis de navigation proposées pour rejoindre le départ (liens universels : l'appli s'ouvre si elle est installée)
+const GPS = [
+  ["Plans", (la, lo) => `https://maps.apple.com/?daddr=${la},${lo}&dirflg=d`],
+  ["Google Maps", (la, lo) => `https://www.google.com/maps/dir/?api=1&destination=${la},${lo}&travelmode=driving`],
+  ["Waze", (la, lo) => `https://waze.com/ul?ll=${la},${lo}&navigate=yes`],
+];
+
+function ChoixGps({ depart, className, children }) {
+  const [pos, setPos] = useState(null);
+  const btn = useRef(null);
+  const ouvrir = () => {
+    const r = btn.current.getBoundingClientRect();
+    const gauche = Math.max(12, r.left);
+    setPos(r.top > window.innerHeight * 0.55
+      ? { bottom: window.innerHeight - r.top + 8, left: gauche, origine: "bottom left" }
+      : { top: r.bottom + 8, left: gauche, origine: "top left" });
+  };
+  const fermer = () => setPos(null);
+  return (
+    <>
+      <button ref={btn} type="button" onClick={ouvrir} aria-haspopup="menu" aria-expanded={!!pos} className={className}>{children}</button>
+      {pos && createPortal(
+        <div className="fixed inset-0 z-[60]" onClick={fermer} onTouchMove={fermer} onWheel={fermer}>
+          <div role="menu" className="menu-verre fixed" onClick={(e) => e.stopPropagation()}
+            style={{ top: pos.top, bottom: pos.bottom, left: pos.left, transformOrigin: pos.origine }}>
+            <p className="px-4 pt-2 pb-1 text-[12px] text-label-2">Aller au départ avec…</p>
+            {GPS.map(([nom, lien]) => (
+              <a key={nom} role="menuitem" href={lien(depart[0], depart[1])} target="_blank" rel="noopener noreferrer"
+                onClick={fermer} className="menu-item">
+                <span className="flex-1 truncate">{nom}</span>
+              </a>
+            ))}
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
 }
 
 function ActionsTrace({ data, titre, sport }) {
@@ -240,13 +278,13 @@ function ActionsTrace({ data, titre, sport }) {
   const lien = "flex-1 inline-flex items-center justify-center gap-1.5 h-8 rounded-full border border-separateur text-[12px] font-medium text-label-2 active:opacity-60 transition";
   return (
     <div className="flex gap-2">
-      <a href={`https://waze.com/ul?ll=${depart[0]},${depart[1]}&navigate=yes`} target="_blank" rel="noopener noreferrer" className={lien}>
+      <ChoixGps depart={depart} className={lien}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden>
           <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" />
         </svg>
-        Aller au départ (Waze)
-      </a>
-      <button type="button" onClick={() => ouvrirGpx(fichierGpx(data.points, data.debut, nom, sport))} className={lien}>
+        Aller au départ
+      </ChoixGps>
+      <button type="button" onClick={() => telechargerGpx(fichierGpx(data.points, data.debut, nom, sport))} className={lien}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden>
           <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
         </svg>
