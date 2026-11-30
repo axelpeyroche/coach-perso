@@ -166,6 +166,9 @@ export default function CartePassages({ annee: fixe } = {}) {
   const carte = useRef(null);
   const [visible, setVisible] = useState(false);
   const [prete, setPrete] = useState(false);
+  // iPhone : Safari peut couper le rendu de la carte (mémoire) ; on propose de la relancer
+  const [perdue, setPerdue] = useState(false);
+  const [essai, setEssai] = useState(0);
   const [fond, setFond] = useState("satellite");
   const [vue, setVue] = useState("2d");
   const [sports, setSports] = useState(PAR_DEFAUT);
@@ -177,8 +180,9 @@ export default function CartePassages({ annee: fixe } = {}) {
   const domicile = useMemo(() => (lat != null && lon != null ? [lon, lat] : null), [lat, lon]);
   const centrerDomicile = fixe == null ? domicile : null;
   // Tous les tracés sont chargés une fois ; changer de filtre ne fait que recalculer ici.
-  const { data: brut, isLoading, isError } = useQuery({
+  const { data: brut, isLoading, isError, isFetching, refetch, error } = useQuery({
     queryKey: ["carte-traces"], queryFn: getCarteTraces, enabled: visible, staleTime: 10 * 60 * 1000,
+    retry: 2, retryDelay: (n) => 1500 * (n + 1),
   });
   const traces = useMemo(() => (brut ? decoderTraces(brut.traces) : null), [brut]);
   const cadres = useMemo(() => (traces ? cadresTraces(traces) : null), [traces]);
@@ -262,6 +266,9 @@ export default function CartePassages({ annee: fixe } = {}) {
         locale: { "CooperativeGesturesHandler.MobileHelpText": "Pince ou tape deux fois pour zoomer, deux doigts pour déplacer" },
       });
       carte.current = m;
+      setPerdue(false);
+      m.on("webglcontextlost", () => setPerdue(true));
+      m.on("webglcontextrestored", () => setPerdue(false));
       m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
       m.addControl(controleRotation(), "top-right");
       tournerALaSouris(m, conteneur.current);
@@ -336,7 +343,7 @@ export default function CartePassages({ annee: fixe } = {}) {
       });
     })();
     return () => { annule = true; carte.current?.remove(); carte.current = null; setPrete(false); };
-  }, [visible]);
+  }, [visible, essai]);
 
   useEffect(() => {
     const m = carte.current;
@@ -420,7 +427,6 @@ export default function CartePassages({ annee: fixe } = {}) {
   const basculer = (k) =>
     setSports((s) => (s.includes(k) ? (s.length > 1 ? s.filter((x) => x !== k) : s) : [...s, k]));
 
-  if (isError) return null;
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap gap-2">
@@ -449,9 +455,28 @@ export default function CartePassages({ annee: fixe } = {}) {
             ✕ Tout afficher
           </button>
         )}
-        {(isLoading || !visible) && (
+        {(isLoading || !visible || (isError && isFetching)) && (
           <div className="absolute inset-0 grid place-items-center pointer-events-none">
             <span className="rounded-[8px] bg-black/60 backdrop-blur px-2.5 py-1 text-[13px] font-semibold text-white">Chargement des tracés…</span>
+          </div>
+        )}
+        {((isError && !isFetching) || perdue) && (
+          <div className="absolute inset-0 z-20 grid place-items-center bg-black/40 p-4">
+            <div className="flex flex-col items-center gap-2 rounded-[12px] bg-black/75 backdrop-blur px-4 py-3 text-center text-white">
+              <span className="text-[14px] font-semibold">
+                {perdue ? "L'affichage de la carte s'est interrompu." : "Les tracés n'ont pas pu être chargés."}
+              </span>
+              {!perdue && error && (
+                <span className="text-[12px] text-white/70">
+                  {error.response ? `Erreur ${error.response.status}` : error.code === "ECONNABORTED" ? "Délai dépassé" : "Connexion interrompue"}
+                </span>
+              )}
+              <button type="button"
+                onClick={() => { if (perdue) setEssai((n) => n + 1); else refetch(); }}
+                className="rounded-full bg-white px-3.5 py-1.5 text-[13px] font-semibold text-black">
+                Réessayer
+              </button>
+            </div>
           </div>
         )}
         <div className="champs-carte absolute top-2 left-2 right-12 flex flex-wrap items-start gap-1.5">
