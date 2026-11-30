@@ -18,6 +18,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body class="font-sans">
+    <!-- Téléphone tourné en paysage : l'appli reste en portrait (sauf séance de muscu ou carte en plein écran) -->
+    <div class="tourne-telephone" aria-live="polite">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="7" y="2.5" width="10" height="19" rx="2.2" /><path d="M11 18.5h2" />
+      </svg>
+      <p>Remets ton téléphone à la verticale</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

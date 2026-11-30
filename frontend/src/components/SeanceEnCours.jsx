@@ -767,7 +767,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   const debloquer = (ev) => { if (!ev.target.closest?.("[data-spotify]")) debloquerSon(); };
 
   const ecran = (
-    <div className="fixed inset-0 z-[60] flex bg-black text-white font-sans antialiased select-none [&_textarea]:select-text [&_input]:select-text"
+    <div className="seance-muscu fixed inset-0 z-[60] flex bg-black text-white font-sans antialiased select-none [&_textarea]:select-text [&_input]:select-text"
       role="dialog" aria-modal="true" aria-label={`Séance en cours : ${s.titre}`}
       onClickCapture={debloquer} onTouchEndCapture={debloquer}>
       <div className="relative flex-1 min-w-0 flex flex-col"
