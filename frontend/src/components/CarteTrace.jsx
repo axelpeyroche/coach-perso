@@ -201,7 +201,62 @@ const chrono = (s) => {
 // Carte du tracé GPS d'une activité : plan ou satellite, 2D ou 3D (relief).
 // `position` / `onPosition` (facultatifs) : part du parcours (0 → 1) montrée par le curseur,
 // partagée avec les courbes de la fiche ; sans eux, le profil garde son propre curseur.
-export default function CarteTrace({ activiteId, position, onPosition }) {
+// ── Sous la carte : Waze jusqu'au départ, GPX vers l'appli de navigation ──
+const TYPE_GPX = { course: "running", trail: "trail_running", randonnee: "hiking", marche: "walking", velo: "cycling", velotaf: "cycling", gravel: "cycling", vtt: "mountain_biking" };
+
+function fichierGpx(points, debut, titre, sport) {
+  const echap = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const t0 = debut ? Date.parse(debut) : NaN;
+  const pts = points.map(([lat, lon, ele, s]) =>
+    `<trkpt lat="${lat}" lon="${lon}">${ele != null ? `<ele>${ele}</ele>` : ""}${!isNaN(t0) && s != null ? `<time>${new Date(t0 + s * 1000).toISOString()}</time>` : ""}</trkpt>`).join("\n");
+  const contenu = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Mon Carnet" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>${echap(titre)}</name></metadata>
+<trk><name>${echap(titre)}</name><type>${TYPE_GPX[sport] ?? "running"}</type><trkseg>
+${pts}
+</trkseg></trk>
+</gpx>
+`;
+  const base = titre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60);
+  return new File([contenu], `${base || "trace"}.gpx`, { type: "application/gpx+xml" });
+}
+
+// Sur iPhone, la feuille de partage propose l'appli qui lit les GPX (WorkOutDoors…) ; ailleurs, simple téléchargement
+async function ouvrirGpx(fichier) {
+  if (navigator.canShare?.({ files: [fichier] })) {
+    try { await navigator.share({ files: [fichier] }); return; }
+    catch (e) { if (e?.name === "AbortError") return; }
+  }
+  const url = URL.createObjectURL(fichier);
+  const a = document.createElement("a");
+  a.href = url; a.download = fichier.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function ActionsTrace({ data, titre, sport }) {
+  const depart = data.points[0];
+  const jour = data.debut?.slice(0, 10);
+  const nom = [titre || "Tracé", jour].filter(Boolean).join(" ");
+  const lien = "flex-1 inline-flex items-center justify-center gap-1.5 h-8 rounded-full border border-separateur text-[12px] font-medium text-label-2 active:opacity-60 transition";
+  return (
+    <div className="flex gap-2">
+      <a href={`https://waze.com/ul?ll=${depart[0]},${depart[1]}&navigate=yes`} target="_blank" rel="noopener noreferrer" className={lien}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden>
+          <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" />
+        </svg>
+        Aller au départ (Waze)
+      </a>
+      <button type="button" onClick={() => ouvrirGpx(fichierGpx(data.points, data.debut, nom, sport))} className={lien}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5" aria-hidden>
+          <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+        </svg>
+        Ouvrir le GPX
+      </button>
+    </div>
+  );
+}
+
+export default function CarteTrace({ activiteId, position, onPosition, titre, sport }) {
   const conteneur = useRef(null);
   const cadre = useRef(null);
   const carte = useRef(null);
@@ -481,6 +536,7 @@ export default function CarteTrace({ activiteId, position, onPosition }) {
             .map(([k, l]) => ` · ${terrain.repartition[k]} % ${l}`).join("")}
         </p>
       )}
+      {data?.points?.length > 0 && <ActionsTrace data={data} titre={titre} sport={sport} />}
       {avecAltitude && (
         <div className="card px-4 pt-3 pb-3 !mt-4">
           <Profil points={data.points} couleur={ALTITUDE} hauteur={110} detail axes terrains={terrain?.terrains}

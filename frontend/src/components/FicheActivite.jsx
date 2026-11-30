@@ -335,7 +335,7 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
 
         {det.trace && (
           <div id={ancre(a.id, "carte")} className="scroll-mt-16">
-            <CarteTrace activiteId={a.id} position={position} onPosition={onPositionProfil} />
+            <CarteTrace activiteId={a.id} position={position} onPosition={onPositionProfil} titre={a.titre || a.sport_label || s.label} sport={a.sport} />
           </div>
         )}
 
