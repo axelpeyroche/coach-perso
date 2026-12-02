@@ -21,7 +21,7 @@ import { ProchainesSeances } from "./Plan";
 import { useAuth } from "../AuthContext";
 import { getActivites, getStatsCarnet, getAlertes } from "../api";
 import { PastilleTon } from "./Alertes";
-import { nombre, fmtDistance } from "../carnet";
+import { nombre, fmtDistance, fmtDate } from "../carnet";
 import { Section, BoutonAjout, Chevron, Interrupteur } from "../components/ui";
 import { usePreferences, modifierPreferences, debutSemaine } from "../preferences";
 
@@ -174,12 +174,44 @@ function Personnaliser({ onClose }) {
   );
 }
 
+// Séances d'une semaine du graphique « 8 dernières semaines » (barre touchée)
+function SemaineActivites({ lundi, onClose, onOuvrir }) {
+  const fin = new Date(`${lundi}T12:00`);
+  fin.setDate(fin.getDate() + 6);
+  const dimanche = `${fin.getFullYear()}-${String(fin.getMonth() + 1).padStart(2, "0")}-${String(fin.getDate()).padStart(2, "0")}`;
+  const { data, isError } = useQuery({
+    queryKey: ["activites", { du: lundi, au: dimanche }],
+    queryFn: () => getActivites({ depuis: lundi, jusqu_a: dimanche, limit: 100 }),
+  });
+  const jour = { day: "numeric", month: "long" };
+  return (
+    <Feuille titre={`Semaine du ${fmtDate(lundi, jour)} au ${fmtDate(dimanche, jour)}`} onClose={onClose}>
+      <Card pad={false}>
+        {isError ? (
+          <p className="p-4 text-[15px] text-label-2">Les séances n'ont pas pu être chargées.</p>
+        ) : !data ? (
+          <div className="p-4 space-y-3" aria-busy="true" aria-label="Chargement des séances">
+            {[0, 1, 2].map((i) => <div key={i} className="h-10 rounded-xl squelette" />)}
+          </div>
+        ) : data.activites.length === 0 ? (
+          <p className="p-4 text-[15px] text-label-2">Aucune séance cette semaine-là.</p>
+        ) : (
+          <div className="py-1">
+            {data.activites.map((a) => <ActiviteLigne key={a.id} a={a} onClick={() => onOuvrir(a)} />)}
+          </div>
+        )}
+      </Card>
+    </Feuille>
+  );
+}
+
 export default function Accueil() {
   const { user } = useAuth();
   const prefs = usePreferences();
   const [modal, setModal] = useState(undefined);
   const [fiche, setFiche] = useState(null);
   const [perso, setPerso] = useState(false);
+  const [semaine, setSemaine] = useState(null);
   const { data: stats } = useQuery({ queryKey: ["stats-carnet", ""], queryFn: () => getStatsCarnet() });
   const debut = debutSemaine(new Date(), prefs.premierJour);
   const { data: liste } = useQuery({
@@ -223,11 +255,12 @@ export default function Accueil() {
         <Section titre="8 dernières semaines" lien="/stats" libelleLien="Statistiques">
           <Card>
             <p className="text-[13px] font-semibold text-ios-orange">Durée d'entraînement</p>
-            <p className="text-[13px] text-label-2 mb-2">Heures par semaine</p>
+            <p className="text-[13px] text-label-2 mb-2">Heures par semaine · touche une barre pour voir ses séances</p>
             <Graphique label="Durée d'entraînement par semaine sur 8 semaines"
               resume={`Moyenne ${nombre(moy)} heures par semaine, ${nombre(s8[s8.length - 1]?.duree_h ?? 0)} heures cette semaine`}>
               <ResponsiveContainer width="100%" height={160}>
-                <BarChart data={s8} margin={{ left: 0, right: 0, top: 4 }}>
+                <BarChart data={s8} margin={{ left: 0, right: 0, top: 4 }} className="cursor-pointer"
+                  onClick={(e) => { const w = e?.activePayload?.[0]?.payload?.semaine; if (w) setSemaine(w); }}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="label" {...axeX} />
                   <YAxis {...axeY} width={28} />
@@ -308,6 +341,7 @@ export default function Accueil() {
 
       {perso && <Personnaliser onClose={() => setPerso(false)} />}
       {modal !== undefined && <ModalActivite activite={modal} onClose={() => setModal(undefined)} />}
+      {semaine && <SemaineActivites lundi={semaine} onClose={() => setSemaine(null)} onOuvrir={setFiche} />}
       {fiche && <FicheActivite key={fiche.id} activite={fiche} onClose={() => setFiche(null)} />}
     </Page>
   );
