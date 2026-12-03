@@ -62,3 +62,27 @@ def test_comparaison_et_phase_au_reveil():
 def test_seuil_de_charge():
     assert sc.seuil_charge([100, 200]) is None
     assert sc.seuil_charge([0, 100, 200, 300, 400, 500, 600, 700, 800, 900]) == 700
+
+
+def test_rattrapage_des_nuits_arrivees_en_retard(monkeypatch, db, user):
+    """completer=True : ajoute la chronologie d'une nuit ancienne sans toucher à celle déjà enregistrée."""
+    import json
+    from datetime import date
+    import intervals_service as iv
+    from models import PhasesNuit
+
+    def stades(h):
+        return json.dumps([{"start": f"2026-11-0{h}T23:00:00", "end": f"2026-11-0{h}T23:40:00", "stage": "core"},
+                           {"start": f"2026-11-0{h}T23:40:00", "end": f"2026-11-0{h + 1}T00:30:00", "stage": "deep"}])
+
+    db.add(PhasesNuit(utilisateur_id=user.id, jour=date(2026, 11, 3), segments='[["a","b","leger"]]'))
+    db.commit()
+    monkeypatch.setattr(iv, "_appel", lambda cle, chemin, params=None: [
+        {"id": "2026-11-02", "sleepSecs": 25200, "SleepStages": stades(1)},
+        {"id": "2026-11-03", "sleepSecs": 25200, "SleepStages": stades(2)}])
+    user.intervals_cle = "cle-factice"
+    _, recus = iv.synchroniser_wellness(db, user, date(2026, 11, 1), date(2026, 11, 5), completer=True)
+    assert recus["chronologie"] == 2
+    nuits = {p.jour: p.segments for p in db.query(PhasesNuit).filter_by(utilisateur_id=user.id)}
+    assert json.loads(nuits[date(2026, 11, 2)])[1][2] == "profond"
+    assert nuits[date(2026, 11, 3)] == '[["a","b","leger"]]'

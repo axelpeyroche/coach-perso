@@ -472,6 +472,14 @@ def synchroniser(db: Session, user: Utilisateur, force: bool = False) -> dict:
     try:
         bilan["mesures"], bilan["forme_recue"] = synchroniser_wellness(db, user, depuis, datetime.now(tz).date())
         bilan["forme_jours"] = (datetime.now(tz).date() - depuis).days + 1
+        # Rattrapage : ce qui arrive en retard sur Intervals.icu (nuits renvoyées après coup par la montre),
+        # entre la fenêtre courante et les 60 jours. Une fois par jour ou à la demande ; n'ajoute que ce qui manque.
+        premiere_du_jour = not user.intervals_derniere_synchro or user.intervals_derniere_synchro.date() < maintenant.date()
+        if jours < PREMIERE_FENETRE_JOURS and (force or premiere_du_jour):
+            ancien = (datetime.now(tz) - timedelta(days=PREMIERE_FENETRE_JOURS)).date()
+            ajoutees, tard = synchroniser_wellness(db, user, ancien, depuis - timedelta(days=1), completer=True)
+            bilan["mesures"] += ajoutees
+            bilan["rattrapage"] = {"mesures": ajoutees, "chronologies": tard.get("chronologie", 0)}
     except IntervalsErreur:
         _log.warning("Suivi wellness Intervals.icu indisponible", exc_info=True)
     bilan["dplus_corriges"] = cs.aligner_dplus_traces(db, user.id)
