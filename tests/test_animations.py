@@ -42,3 +42,18 @@ def test_la_supination_retourne_les_paumes():
 def test_les_australiennes_se_font_sur_une_seule_barre():
     barres = [d for d in an.BASE["australiennes"]["decor"] if d["type"] == "barre"]
     assert len(barres) == 1 and barres[0]["a"][2] == -barres[0]["b"][2]   # barre droite, en travers
+
+
+def test_aucune_animation_du_catalogue_ne_traverse_le_decor_ni_le_sol(tmp_path):
+    """Squelette calculé par mannequin.js : ni décor ni sol traversé, mains et pieds à portée."""
+    import json, shutil, subprocess
+    from pathlib import Path
+    import pytest
+    node = shutil.which("node")
+    front = Path(__file__).resolve().parent.parent / "frontend"
+    if not node or not (front / "node_modules" / "three").exists():
+        pytest.skip("node ou three absent")
+    f = tmp_path / "anims.json"
+    f.write_text(json.dumps(an.BASE, ensure_ascii=False), encoding="utf-8")
+    r = subprocess.run([node, "scripts/verifier_animations.mjs", str(f)], cwd=front, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout

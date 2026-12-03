@@ -220,8 +220,8 @@ CHAISE_APPUI = {"type": "chaise", "c": [0.6, 0, -0.2], "dossier": [1, 0, 0]}
 
 KICKBACK = {
     "poses": {
-        "bas": {**BUSTE_PENCHE, "md": [0.158, 0.658, 0.19], "coude_d": [-0.3, 1, 0], "prise_d": [1, 0, 0]},
-        "haut": {"md": [-0.096, 0.836, 0.19]},
+        "bas": {**BUSTE_PENCHE, "md": [0.158, 0.658, 0.24], "coude_d": [-0.3, 1, 0], "prise_d": [1, 0, 0]},
+        "haut": {"md": [-0.096, 0.836, 0.24]},
     },
     "phases": [["haut", 1.0, "Extension · bras tendu vers l'arrière"], ["haut", 0.4, "Contraction du triceps"],
                ["bas", 1.6, "Retour · 2 s"], ["bas", 0.3, "Coude fixe, collé au buste"]],
@@ -242,14 +242,14 @@ def _tractions(main_z, coude, haut_epaules=(-0.10, 2.2), tete=(-0.2, 1, 0), nega
                 "m": [0, 2.245, main_z], "doigts": [0, 1, 0], "prise": [0, 0, 1], "coude": coude},
         # Le corps recule sous la barre : la tête monte derrière elle, sans la traverser
         "haut": {"epaules": [haut_epaules[0] - 0.14, haut_epaules[1], 0],
-                 "bassin": [haut_epaules[0] - 0.05, haut_epaules[1] - 0.512, 0], "tete": list(tete), "p": [-0.12, 0.7, 0.1]},
+                 "bassin": [haut_epaules[0] - 0.05, haut_epaules[1] - 0.512, 0], "tete": list(tete), "p": [-0.12, 0.79, 0.1]},
     }
     decor = [BARRE_TRACTION]
     if negatives:
-        poses["sol"] = {"p": [-0.3, 0.48, 0.1]}
+        poses["sol"] = {"p": [-0.36, 0.39, 0.1]}
         phases = [["haut", 1.0, "Menton au-dessus de la barre"], ["bas", 4.0, "Descente lente · 4 s"],
                   ["sol", 0.6, "Pieds sur la box"], ["haut", 1.0, "Remonte d'un saut"]]
-        decor = decor + [{"type": "boite", "c": [-0.32, 0.2, 0], "t": [0.4, 0.4, 0.5]}]
+        decor = decor + [{"type": "boite", "c": [-0.4, 0.15, 0], "t": [0.4, 0.3, 0.5]}]
     else:
         phases = [["haut", 1.2, "Tirage · menton au-dessus de la barre"], ["haut", 0.4, "Pause en haut"],
                   ["bas", 2.0, "Descente contrôlée · 2 s"], ["bas", 0.5, "Bras tendus, épaules engagées"]]
@@ -312,7 +312,7 @@ ROWING = {
 
 
 def _curl(prise, consignes):
-    bas = {**DEBOUT, "m": [0.02, 0.92, 0.22]}
+    bas = {**DEBOUT, "m": [0.08, 0.92, 0.26]}
     if prise:
         bas["prise"] = prise
     return {
@@ -434,12 +434,12 @@ MOLLETS_GENOUX_FLECHIS = {
 }
 
 ALLONGE_DOS = {"bassin": [0, 0.11, 0], "epaules": [-0.52, 0.13, 0], "devant": [0, 1, 0]}
-MAINS_AU_SOL = {"m": [-0.05, 0.05, 0.28], "doigts": [1, 0, 0], "prise": [0, 0, 1]}
+MAINS_AU_SOL = {"m": [0, 0.06, 0.28], "coude": [0, 1, 0], "doigts": [1, 0, 0], "prise": [0, 0, 1]}
 
 PONT_FESSIER = {
     "poses": {
         "bas": {**ALLONGE_DOS, **MAINS_AU_SOL, "pd": [0.40, 0.08, 0.13], "pg": [0.80, 0.40, -0.1]},
-        "haut": {"bassin": [0.02, 0.45, 0], "epaules": [-0.5, 0.10, 0], "pg": [0.85, 0.65, -0.1]},
+        "haut": {"bassin": [0.02, 0.45, 0], "epaules": [-0.5, 0.13, 0], "pg": [0.85, 0.65, -0.1]},
     },
     "phases": [["haut", 1.0, "Montée · bassin haut"], ["haut", 0.8, "Serre les fessiers"],
                ["bas", 1.5, "Descente contrôlée"], ["bas", 0.3, "Effleure le sol"]],
@@ -454,7 +454,7 @@ PONT_FESSIER = {
 ABDUCTION_HANCHE = {
     "poses": {
         "bas": {"bassin": [0, 0.19, 0], "epaules": [-0.52, 0.23, 0], "devant": [0, 0, -1],
-                "mg": [-1.05, 0.06, -0.05], "md": [-0.35, 0.04, -0.25], "doigts_d": [0, 0, -1], "prise_d": [1, 0, 0],
+                "mg": [-1.08, 0.10, -0.02], "coude_g": [0, 1, 0], "md": [-0.35, 0.04, -0.25], "doigts_d": [0, 0, -1], "prise_d": [1, 0, 0],
                 "pg": [0.88, 0.06, 0], "pd": [0.88, 0.14, 0], "orteils_d": [0.9, 0.14, -0.13]},
         "haut": {"pd": [0.80, 0.62, 0], "orteils_d": [0.84, 0.6, -0.13]},
     },

@@ -10,7 +10,7 @@ import {
 } from "three";
 import { creerCorps } from "./corps.js";
 
-const TRONC = 0.52, BRAS = 0.3, AVANT_BRAS = 0.27, CUISSE = 0.45, TIBIA = 0.45, EPAULES = 0.212, HANCHES = 0.114;
+export const TRONC = 0.52, BRAS = 0.3, AVANT_BRAS = 0.27, CUISSE = 0.45, TIBIA = 0.45, EPAULES = 0.212, HANCHES = 0.114;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const FOV = 32;
 const DEPART = { az: 0.62, el: 0.2 };
@@ -82,7 +82,7 @@ function melanger(a, b, k) {
 }
 
 // Poses complètes (les suivantes héritent de la première) et frise des phases
-function preparer(anim) {
+export function preparer(anim) {
   const sources = Object.entries(anim.poses ?? {});
   const tronc = (p) => ({ bassin: p.bassin, epaules: p.epaules, devant: p.devant });
   const base = sources[0]?.[1] ?? {};
@@ -95,7 +95,7 @@ function preparer(anim) {
   return { poses, phases, total };
 }
 
-function poseA(prep, t) {
+export function poseA(prep, t) {
   const { poses, phases, total } = prep;
   let reste = ((t % total) + total) % total;
   for (let i = 0; i < phases.length; i++) {
@@ -122,7 +122,7 @@ function ik(S, cible, a, b, pole) {
 }
 
 // Position de chaque articulation pour une pose
-function squelette(p) {
+export function squelette(p) {
   const B = v3(p.bassin);
   const u = unitaire(v3(p.epaules ?? [0, 1.5, 0]).sub(B), Y);
   const E = B.clone().addScaledVector(u, TRONC);
