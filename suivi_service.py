@@ -265,6 +265,9 @@ def forme_du_jour(db: Session, user: Utilisateur, auj: Optional[date] = None) ->
         "fc_haute_jours": _alerte_fc(pts),
         "alertes_nuit": an.alertes_nuit(mesures, auj),
         "historique": [{"jour": p["jour"], "statut": p["statut"]} for p in pts[-7:]],
+        # 14 derniers matins : VFC du jour, plage habituelle et moyenne glissante (mini-courbe de la tuile)
+        "tendance": [{"jour": p["jour"], "vfc": p["vfc"], "bas": p.get("vfc_bas"), "haut": p.get("vfc_haut"),
+                      "moy7": p.get("vfc_moy7"), "statut": p["statut"]} for p in pts[-14:]],
         "seances_restantes": [{"id": p.id, "titre": p.titre, "sport": p.sport, "duree_min": p.duree_min,
                                "rpe_cible": p.rpe_cible} for p in restantes],
         "suggestion_id": suggestion.id if suggestion else None,

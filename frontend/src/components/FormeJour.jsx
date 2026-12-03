@@ -13,20 +13,67 @@ const NIVEAUX = {
   rouge:  { texte: "text-ios-red",    fond: "bg-ios-red",    teinte: "bg-ios-red/[0.12]" },
 };
 
-function Ecart({ label, valeur, unite, ecart, bon }) {
+function Ecart({ label, valeur, unite, ecart, bon, decimales = 0, prefixe, note }) {
   if (valeur == null) return null;
   return (
     <div className="min-w-0">
-      <p className="text-[12px] text-label-2">{label}</p>
-      <p className="chiffres">
-        <span className="font-rounded text-[20px] font-bold tracking-[-0.02em]">{nombre(valeur, 0)}</span>
-        <span className="text-[13px] font-semibold text-label-2 ml-0.5">{unite}</span>
+      <p className="text-[12px] text-label-2 truncate">{label}</p>
+      <p className="chiffres truncate">
+        {prefixe && <span className="text-[13px] font-semibold text-label-2 mr-0.5">{prefixe}</span>}
+        <span className="font-rounded text-[20px] font-bold tracking-[-0.02em]">{nombre(valeur, decimales)}</span>
+        {unite && <span className="text-[13px] font-semibold text-label-2 ml-0.5">{unite}</span>}
         {ecart != null && ecart !== 0 && (
-          <span className={clsx("text-[13px] font-semibold ml-1.5", bon ? "text-ios-green" : "text-ios-red")}>
-            {ecart > 0 ? "▲" : "▼"} {Math.abs(ecart)}{unite === "ms" ? " %" : ""}
+          <span className={clsx("text-[13px] font-semibold ml-1.5", bon == null ? "text-label-2" : bon ? "text-ios-green" : "text-ios-red")}>
+            {ecart > 0 ? "▲" : "▼"} {nombre(Math.abs(ecart), decimales)}{unite === "ms" ? " %" : ""}
           </span>
         )}
+        {note && <span className="text-[12px] text-label-2 ml-1.5">{note}</span>}
       </p>
+    </div>
+  );
+}
+
+// VFC des 14 derniers matins : plage habituelle en gris, moyenne sur 7 jours en trait, un point par mesure
+function Tendance({ points }) {
+  const mesures = points.filter((p) => p.vfc != null);
+  if (mesures.length < 4) return null;
+  const vals = points.flatMap((p) => [p.vfc, p.bas, p.haut, p.moy7]).filter((v) => v != null);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const marge = (max - min) * 0.15 || 1;
+  const x = (i) => 3 + (94 * i) / (points.length - 1);
+  const y = (v) => 100 - (100 * (v - min + marge)) / (max - min + 2 * marge);
+  const trace = (cle) => points.map((p, i) => (p[cle] == null ? null : `${x(i).toFixed(1)} ${y(p[cle]).toFixed(1)}`)).filter(Boolean);
+  const haut = trace("haut"), bas = trace("bas"), moy = trace("moy7");
+  const dernier = points.at(-1);
+  const plage = [...points].reverse().find((p) => p.bas != null && p.haut != null);
+  return (
+    <div className="pl-6">
+      <div className="flex items-baseline justify-between gap-2 text-[11px] lg:text-[12px] text-label-2">
+        <p className="shrink-0">VFC · {points.length} matins</p>
+        <p className="chiffres truncate">
+          {dernier.moy7 != null && <>moy. 7 j <span className="font-semibold text-label">{nombre(dernier.moy7, 0)} ms</span></>}
+          {plage && <> · habituelle {nombre(plage.bas, 0)} à {nombre(plage.haut, 0)}</>}
+        </p>
+      </div>
+      <div className="relative h-12 lg:h-14 mt-1" role="img"
+        aria-label={`VFC des ${points.length} derniers matins, comparée à ta plage habituelle`}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden>
+          {haut.length > 1 && bas.length === haut.length && (
+            <polygon points={[...haut, ...[...bas].reverse()].join(" ")} className="fill-remplissage" />
+          )}
+          {moy.length > 1 && (
+            <polyline points={moy.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"
+              strokeLinecap="round" vectorEffect="non-scaling-stroke" className="text-label-2" />
+          )}
+        </svg>
+        {points.map((p, i) => p.vfc != null && (
+          <span key={p.jour} title={`${fmtDate(p.jour, { weekday: "short", day: "numeric", month: "short" })} · ${nombre(p.vfc, 0)} ms`}
+            className={clsx("absolute rounded-full -translate-x-1/2 -translate-y-1/2",
+              p.statut ? NIVEAUX[p.statut].fond : "bg-label-3",
+              i === points.length - 1 ? "w-2.5 h-2.5 ring-2 ring-surface" : "w-1.5 h-1.5")}
+            style={{ left: `${x(i)}%`, top: `${y(p.vfc)}%` }} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -83,7 +130,7 @@ function Pourquoi({ lignes }) {
 // Contexte du jour : un toucher pour dire « malade », « voyage »… Ces jours-là sortent de la référence
 function Marqueurs({ types, actifs, onBascule, occupe }) {
   return (
-    <div className="pl-6 flex items-center gap-1.5 min-w-0">
+    <div className="pl-6 mt-auto flex items-center gap-1.5 min-w-0">
       <p className="text-[12px] text-label-2 shrink-0 flex items-center gap-1">Aujourd'hui <Aide sujet="marqueurs" /></p>
       <div className="flex gap-1">
         {types.map((t) => {
@@ -114,9 +161,12 @@ export default function FormeJour() {
   if (!f || (!f.statut && !f.derniere_mesure)) return null;
   const n = f.statut ? NIVEAUX[f.statut] : null;
   const mesureHier = f.mesure_du && f.mesure_du !== f.jour;
+  // Signal de la nuit affiché à côté de la charge : la respiration, sinon la SpO2
+  const signaux = f.alertes_nuit?.signaux ?? [];
+  const nuit = signaux.find((x) => x.type === "respiration") ?? signaux.find((x) => x.type === "spo2");
 
   return (
-    <section className="card p-4 md:p-5 min-w-0 space-y-3" aria-label="Forme du matin">
+    <section className="card p-4 md:p-5 min-w-0 flex flex-col gap-3" aria-label="Forme du matin">
       <div className="flex items-start gap-3">
         <span aria-hidden className={clsx("mt-1 w-3 h-3 rounded-full shrink-0", n ? n.fond : "bg-label-3")} />
         <div className="flex-1 min-w-0">
@@ -153,13 +203,20 @@ export default function FormeJour() {
       </div>
 
       {n && (
-        <div className="grid grid-cols-2 gap-3 pl-6">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-3 pl-6">
           <Ecart label={`VFC · réf. ${nombre(f.vfc_ref, 0)} ms`} valeur={f.vfc} unite="ms"
             ecart={f.vfc_ecart_pct} bon={f.vfc_ecart_pct >= 0} />
           <Ecart label={`FC repos · réf. ${nombre(f.fc_ref, 0)}`} valeur={f.fc_repos} unite="bpm"
             ecart={f.fc_ecart} bon={f.fc_ecart <= 0} />
+          <Ecart label="Charge 7 j" valeur={f.charge_ratio} prefixe="×" decimales={2}
+            note={f.charge_ratio == null ? null : f.charge_ratio < 0.8 ? "légère" : f.charge_ratio > 1.3 ? "chargée" : "habituelle"} />
+          {nuit && (
+            <Ecart label={nuit.unite === "%" ? nuit.label : `${nuit.label} ${nuit.unite}`} valeur={nuit.valeur}
+              unite={nuit.unite === "%" ? "%" : null} decimales={1} ecart={nuit.ecart} bon={nuit.alerte ? false : null} />
+          )}
         </div>
       )}
+      {n && f.tendance?.length > 1 && <Tendance points={f.tendance} />}
       {mesureHier && <p className="pl-6 text-[12px] text-label-2">Mesure d'hier : celle de ce matin n'est pas encore arrivée.</p>}
 
       {f.vfc_basse_jours >= 3 && (

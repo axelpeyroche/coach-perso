@@ -86,3 +86,22 @@ def test_rattrapage_des_nuits_arrivees_en_retard(monkeypatch, db, user):
     nuits = {p.jour: p.segments for p in db.query(PhasesNuit).filter_by(utilisateur_id=user.id)}
     assert json.loads(nuits[date(2026, 11, 2)])[1][2] == "profond"
     assert nuits[date(2026, 11, 3)] == '[["a","b","leger"]]'
+
+
+def test_forme_du_matin_tendance_vfc(db, user):
+    """La tuile « Forme du matin » reçoit les 14 derniers matins de VFC avec la plage habituelle."""
+    from datetime import date, timedelta
+    import suivi_service as sv
+    from models import MesureSante
+
+    auj = date(2026, 12, 3)
+    for k in range(40):
+        j = auj - timedelta(days=k)
+        db.add(MesureSante(utilisateur_id=user.id, type="vfc", jour=j, valeur=60 + (k % 5)))
+        db.add(MesureSante(utilisateur_id=user.id, type="fc_repos", jour=j, valeur=50 + (k % 3)))
+    db.commit()
+    f = sv.forme_du_jour(db, user, auj)
+    assert len(f["tendance"]) == 14
+    dernier = f["tendance"][-1]
+    assert dernier["jour"] == auj.isoformat() and dernier["vfc"] == 60
+    assert dernier["bas"] < dernier["moy7"] < dernier["haut"]
