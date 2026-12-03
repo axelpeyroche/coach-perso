@@ -179,8 +179,10 @@ export default function SommeilNuit() {
                   <span className="flex items-center gap-1 text-[11px] lg:text-[12px] text-label-2 truncate">
                     <span className="w-1.5 h-1.5 lg:w-2 lg:h-2 rounded-full shrink-0" style={{ background: f.couleur }} aria-hidden />{f.label}
                   </span>
-                  <span className={clsx("block text-[14px] lg:text-[15px] font-semibold chiffres truncate", hors && "text-ios-orange")}>{hm(f.h)}</span>
-                  <span className="block text-[11px] lg:text-[12px] text-label-2 chiffres">{Math.max(Math.round(pct), 1)} %</span>
+                  <span className="flex flex-wrap items-baseline gap-x-1.5 chiffres">
+                    <span className={clsx("text-[14px] lg:text-[15px] font-semibold whitespace-nowrap", hors && "text-ios-orange")}>{hm(f.h)}</span>
+                    <span className="text-[11px] lg:text-[12px] text-label-2 whitespace-nowrap">{Math.max(Math.round(pct), 1)} %</span>
+                  </span>
                 </li>
               );
             })}

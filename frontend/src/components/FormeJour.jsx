@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import clsx from "clsx";
-import { getFormeJour, basculerMarqueur } from "../api";
+import { getFormeJour } from "../api";
 import { fmtDate, nombre } from "../carnet";
 import Aide from "./Aide";
 import Feuille from "./Feuille";
@@ -47,7 +47,7 @@ function Tendance({ points }) {
   const dernier = points.at(-1);
   const plage = [...points].reverse().find((p) => p.bas != null && p.haut != null);
   return (
-    <div className="pl-6">
+    <div className="pl-6 flex-1 flex flex-col">
       <div className="flex items-baseline justify-between gap-2 text-[11px] lg:text-[12px] text-label-2">
         <p className="shrink-0">VFC · {points.length} matins</p>
         <p className="chiffres truncate">
@@ -55,7 +55,7 @@ function Tendance({ points }) {
           {plage && <> · habituelle {nombre(plage.bas, 0)} à {nombre(plage.haut, 0)}</>}
         </p>
       </div>
-      <div className="relative h-12 lg:h-14 mt-1" role="img"
+      <div className="relative flex-1 min-h-12 lg:min-h-14 mt-1" role="img"
         aria-label={`VFC des ${points.length} derniers matins, comparée à ta plage habituelle`}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden>
           {haut.length > 1 && bas.length === haut.length && (
@@ -127,37 +127,10 @@ function Pourquoi({ lignes }) {
   );
 }
 
-// Contexte du jour : un toucher pour dire « malade », « voyage »… Ces jours-là sortent de la référence
-function Marqueurs({ types, actifs, onBascule, occupe }) {
-  return (
-    <div className="pl-6 mt-auto flex items-center gap-1.5 min-w-0">
-      <p className="text-[12px] text-label-2 shrink-0 flex items-center gap-1">Aujourd'hui <Aide sujet="marqueurs" /></p>
-      <div className="flex gap-1">
-        {types.map((t) => {
-          const actif = actifs.includes(t.type);
-          return (
-            <button key={t.type} type="button" disabled={occupe} aria-pressed={actif} onClick={() => onBascule(t.type, !actif)}
-              title={t.label} aria-label={t.label}
-              className={clsx("puce h-8 w-8 px-0 justify-center text-[16px] shrink-0", actif && "puce-active")}>
-              <span aria-hidden>{t.emoji}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 // Pastille du matin : VFC et FC repos du jour comparées à la référence personnelle (~2 mois)
 export default function FormeJour() {
   const { data: f } = useQuery({ queryKey: ["forme-jour"], queryFn: getFormeJour, staleTime: 5 * 60_000 });
   const [pourquoi, setPourquoi] = useState(false);
-  const qc = useQueryClient();
-  const rafraichir = (cles) => cles.forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
-  const marquer = useMutation({
-    mutationFn: ({ type, actif }) => basculerMarqueur(type, actif),
-    onSuccess: () => rafraichir(["forme-jour", "analyses", "corps"]),
-  });
   if (!f || (!f.statut && !f.derniere_mesure)) return null;
   const n = f.statut ? NIVEAUX[f.statut] : null;
   const mesureHier = f.mesure_du && f.mesure_du !== f.jour;
@@ -203,7 +176,7 @@ export default function FormeJour() {
       </div>
 
       {n && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-3 pl-6">
+        <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_1.3fr_0.95fr] lg:grid-cols-2 min-[1400px]:grid-cols-[1fr_1fr_1.3fr_0.95fr] gap-3 pl-6">
           <Ecart label={`VFC · réf. ${nombre(f.vfc_ref, 0)} ms`} valeur={f.vfc} unite="ms"
             ecart={f.vfc_ecart_pct} bon={f.vfc_ecart_pct >= 0} />
           <Ecart label={`FC repos · réf. ${nombre(f.fc_ref, 0)}`} valeur={f.fc_repos} unite="bpm"
@@ -233,8 +206,6 @@ export default function FormeJour() {
         </Link>
       )}
 
-      <Marqueurs types={f.types_marqueurs ?? []} actifs={f.marqueurs ?? []} occupe={marquer.isPending}
-        onBascule={(type, actif) => marquer.mutate({ type, actif })} />
       {pourquoi && (
         <Feuille titre={`Forme du matin : ${f.label}`} onClose={() => setPourquoi(false)}>
           <Pourquoi lignes={f.explication} />
