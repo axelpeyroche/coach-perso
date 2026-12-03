@@ -122,6 +122,24 @@ DIPS = {
 }
 
 
+# Barre droite : le corps reste derrière la barre (bassin en arrière, buste qui passe au-dessus)
+DIPS_BARRE_DROITE = {
+    "poses": {
+        "haut": {"bassin": [-0.07, 1.2, 0], "epaules": [0.16, 1.69, 0], "m": [0.14, 1.15, 0.25],
+                 "doigts": [1, 0, 0], "prise": [0, 0, 1], "coude": [-1, 0, 0.3], "p": [0.03, 0.375, 0.1]},
+        "bas": {"bassin": [-0.23, 1.11, 0], "epaules": [0.24, 1.38, 0], "p": [0.0, 0.31, 0.1]},
+    },
+    "phases": [["bas", 2.0, "Descente · buste vers l'avant"], ["bas", 0.3, "Poitrine au-dessus de la barre"],
+               ["haut", 1.0, "Poussée · 1 s"], ["haut", 0.5, "Bras tendus, épaules basses"]],
+    "consignes": [
+        "Une seule barre devant toi, mains à largeur d'épaules",
+        "Le buste penche au-dessus de la barre, les jambes partent un peu vers l'avant",
+        "Coudes vers l'arrière, épaules loin des oreilles",
+    ],
+    "decor": [{"type": "barre", "a": [0.14, 1.15, -0.7], "b": [0.14, 1.15, 0.7], "poteaux": True}],
+}
+
+
 def _developpe(dy, assis=False):
     poses = {
         "bas": {"m": [0.09, 1.69 - dy, 0.47], "coude": [0.3, -0.3, 1], "prise": [0, 0, 1]},
@@ -568,6 +586,7 @@ BASE: dict[str, dict] = {
     "curl marteau": CURL_MARTEAU,
     "curl biceps": CURL_BICEPS,
     "dips": DIPS,
+    "dips barre droite": DIPS_BARRE_DROITE,
     "pompes": POMPES,
     "pompes diamant": POMPES_DIAMANT,
     "developpe militaire": _developpe(0),
