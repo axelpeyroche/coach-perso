@@ -1,7 +1,9 @@
+import { useState } from "react";
 import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
 import Card from "./Card";
 import Aide from "./Aide";
+import { Segmente } from "./ui";
 import { Hypnogramme, COULEUR_SEG, hm } from "./SommeilNuit";
 import { getAnalyseSommeil } from "../api";
 import { fmtDate, nombre } from "../carnet";
@@ -228,10 +230,24 @@ function Comparaison({ titre, c, avec, sans }) {
   );
 }
 
-function Entrainement({ e, jours }) {
+// Les deux comparaisons demandent 3 nuits de chaque côté : la période se choisit ici (28, 60 ou 90 jours),
+// sans toucher aux autres cartes, qui restent sur 28 jours
+const PERIODES = [[28, "28 j"], [60, "60 j"], [90, "90 j"]];
+
+function Entrainement({ depart }) {
+  const [jours, setJours] = useState(depart.jours);
+  const { data = depart } = useQuery({
+    queryKey: ["sommeil-analyse", jours], queryFn: () => getAnalyseSommeil(jours), staleTime: 5 * 60_000,
+    placeholderData: (prec) => prec,
+  });
+  const e = data.entrainement;
   return (
     <Card>
-      <Entete titre="Sommeil après l'entraînement" sujet="sommeil_entrainement" sousTitre={`moyennes des nuits sur ${jours} jours, selon la veille`} />
+      <div className="flex flex-wrap items-start justify-between gap-x-3">
+        <Entete titre="Sommeil après l'entraînement" sujet="sommeil_entrainement"
+          sousTitre={`moyennes de ${pluriel(data.nuits.length, "nuit")} sur ${data.jours} jours, selon la veille`} />
+        <Segmente label="Période" options={PERIODES} valeur={jours} onChange={setJours} className="mb-3 shrink-0" />
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Comparaison titre="Après une grosse journée" c={e.chargee} avec="après" sans="autres" />
         <Comparaison titre="Après une séance du soir" c={e.soir} avec="après" sans="autres" />
@@ -287,7 +303,7 @@ export default function ChronologieSommeil() {
       <div id="reveils" className="scroll-mt-24 min-w-0"><Reveils nuits={nuits} moy={moy} /></div>
       <CoteACote nuits={nuits} />
       {data.profil.length > 0 && <NuitType profil={data.profil} nb={nuits.length} />}
-      <Entrainement e={data.entrainement} jours={data.jours} />
+      <Entrainement depart={data} />
       <PhaseReveil lignes={data.phase_reveil} />
     </>
   );
