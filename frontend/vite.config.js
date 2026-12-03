@@ -7,7 +7,7 @@ function csp(apiUrl) {
   // API à une autre adresse (VITE_API_URL absolue) ; sinon même adresse que l'interface, couverte par 'self'
   let api = "";
   try { if (apiUrl) api = new URL(apiUrl).origin; } catch { /* URL relative : même origine */ }
-  const tuiles = "https://tile.openstreetmap.org https://server.arcgisonline.com https://s3.amazonaws.com https://*.tile.opentopomap.org https://data.geopf.fr";
+  const tuiles = "https://tile.openstreetmap.org https://server.arcgisonline.com https://s3.amazonaws.com https://*.tile.opentopomap.org https://data.geopf.fr https://tiles.openfreemap.org";
   const regles = [
     "default-src 'self'",
     "script-src 'self'",

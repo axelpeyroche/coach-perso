@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getCarteTraces } from "../api";
 import { useAuth } from "../AuthContext";
-import { STYLE, Bascule, chargerMaplibre, controleRotation, tournerALaSouris } from "./CarteTrace";
+import { STYLE, Bascule, ajouterLimites, chargerMaplibre, fondLimites, controleRotation, tournerALaSouris } from "./CarteTrace";
 import { cadresTraces, calculerPassages, decoderTraces, tracesPassantPar, traitTroncon, tronconClique } from "../passages";
 import { getActivite } from "../api";
 import { sportInfo } from "../carnet";
@@ -339,6 +339,7 @@ export default function CartePassages({ annee: fixe } = {}) {
           const b = [[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]];
           m.getCanvas().style.cursor = m.queryRenderedFeatures(b, { layers: ["passages", "selection"] }).length ? "pointer" : "";
         });
+        ajouterLimites(m, "passages-bord");
         setPrete(true);
       });
     })();
@@ -350,6 +351,7 @@ export default function CartePassages({ annee: fixe } = {}) {
     if (!prete || !m) return;
     m.setLayoutProperty("plan", "visibility", fond === "plan" ? "visible" : "none");
     m.setLayoutProperty("satellite", "visibility", fond === "satellite" ? "visible" : "none");
+    fondLimites(m, fond === "satellite");
   }, [fond, prete]);
 
   // 3D : relief et carte inclinée ; retour à plat, nord en haut, en 2D

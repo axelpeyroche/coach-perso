@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bascule, chargerMaplibre, controleRotation, tournerALaSouris } from "./CarteTrace";
+import { Bascule, ajouterLimites, chargerMaplibre, fondLimites, controleRotation, tournerALaSouris } from "./CarteTrace";
 import { nombre } from "../carnet";
 import * as T from "../pages/itineraireTrace";
 import { TERRAINS } from "./ProfilAltitude";
@@ -342,6 +342,7 @@ export function Carte({ propositions, choisie, onChoisir, depart, arrivee, point
           if (m.queryRenderedFeatures(e.point, { layers: ["edit-points-cible", "edit-segs-cible"] }).length) return;
           p.onOp({ type: "ajouter", pos: [e.lngLat.lat, e.lngLat.lng] });
         });
+        ajouterLimites(m, "routes-bord");
         setPrete(true);
       });
       // La carte peut naître cachée (téléphone) : on la redimensionne quand elle apparaît
@@ -356,6 +357,7 @@ export function Carte({ propositions, choisie, onChoisir, depart, arrivee, point
     const m = carte.current;
     if (!prete || !m) return;
     for (const [f] of FONDS) m.setLayoutProperty(f, "visibility", f === fond ? "visible" : "none");
+    fondLimites(m, fond === "satellite");
   }, [fond, prete]);
 
   useEffect(() => {

@@ -44,6 +44,86 @@ export const STYLE = {
   ],
 };
 
+// Limites administratives et noms de lieux par-dessus les fonds : tuiles vectorielles OpenFreeMap
+// (sans clé, schéma OpenMapTiles). Chaque niveau apparaît au zoom où les tuiles le fournissent, puis
+// reste visible en zoomant : pays partout, régions dès le zoom 5, départements dès le 9, communes dès
+// le 11. Les traits passent sous les tracés (avant la couche `avant`), les noms au-dessus de tout.
+const POLICES = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+// [couche, niveaux administratifs, zoom d'apparition, opacité, largeurs (zoom d'apparition, 14, 17), tirets]
+// Une limite partagée porte le niveau le plus haut : le contour d'une commune en bord de département
+// est tracé comme une limite de département
+const NIVEAUX = [
+  ["limites-communes", 7, 8, 11, 0.85, [0.9, 1.5, 2], [2.5, 2.5]],
+  ["limites-departements", 5, 6, 9, 0.92, [1.2, 2, 2.6], [6, 3]],
+  ["limites-regions", 3, 4, 5, 0.96, [1.4, 2.6, 3.2], [9, 3, 1.5, 3]],
+  ["limites-pays", 0, 2, 0, 1, [1.5, 3.4, 4], null],
+];
+// Chaque niveau s'affirme en un demi-zoom au lieu de surgir d'un coup
+const fondu = (zoom, max) => (zoom ? ["interpolate", ["linear"], ["zoom"], zoom, max * 0.6, zoom + 0.5, max] : max);
+export function ajouterLimites(m, avant) {
+  m.setGlyphs(POLICES);
+  m.addSource("limites", { type: "vector", url: "https://tiles.openfreemap.org/planet", attribution: "© OpenMapTiles © OpenStreetMap" });
+  const niveau = ["get", "admin_level"];
+  const terre = ["!=", ["get", "maritime"], 1];
+  const largeur = (zoom, facteur, ajout, [loin, pres, tout_pres]) =>
+    ["interpolate", ["linear"], ["zoom"], Math.max(zoom, 3), loin * facteur + ajout, 14, pres * facteur + ajout, 17, tout_pres * facteur + ajout];
+  // Halos sombres et flous d'abord, sous tous les traits : ils restent lisibles sur l'imagerie claire comme sombre
+  for (const halo of [true, false]) {
+    for (const [id, de, jusqua, zoom, opacite, largeurs, tirets] of NIVEAUX) {
+      m.addLayer({ id: halo ? `${id}-halo` : id, type: "line", source: "limites", "source-layer": "boundary", minzoom: zoom,
+        layout: { "line-join": "round", "line-cap": halo || !tirets ? "round" : "butt" },
+        filter: ["all", terre, [">=", niveau, de], ["<=", niveau, jusqua]],
+        paint: halo
+          ? { "line-color": "#0b1220", "line-opacity": fondu(zoom, 0.5), "line-blur": 2, "line-width": largeur(zoom, 1.4, 2.4, largeurs) }
+          : { "line-color": "#fff", "line-opacity": fondu(zoom, opacite), ...(tirets ? { "line-dasharray": tirets } : {}),
+            "line-width": largeur(zoom, 1, 0, largeurs) } }, avant);
+    }
+  }
+  // Noms, en français quand il existe : régions (zooms 5 à 10), puis villes, puis pays (jusqu'au zoom 8),
+  // les derniers ajoutés gardant la place en cas de chevauchement
+  const classe = ["get", "class"];
+  const nom = ["coalesce", ["get", "name:fr"], ["get", "name"]];
+  const texte = { "text-color": "#fff", "text-halo-color": "rgba(11,18,32,0.85)", "text-halo-width": 1.5, "text-halo-blur": 0.5 };
+  m.addLayer({ id: "limites-noms-regions", type: "symbol", source: "limites", "source-layer": "place", minzoom: 5, maxzoom: 10,
+    filter: ["==", classe, "state"],
+    layout: { "text-field": nom, "text-font": ["Noto Sans Regular"], "text-transform": "uppercase", "text-letter-spacing": 0.14,
+      "text-max-width": 7, "text-padding": 10, "text-size": ["interpolate", ["linear"], ["zoom"], 5, 9.5, 9, 13] },
+    paint: { ...texte, "text-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0, 5.5, 0.9, 9.3, 0.9, 10, 0] } });
+  // Grandes villes d'abord (rang OpenMapTiles), toutes les villes au zoom 8, les bourgs au 10, les villages au 11
+  const rang = ["coalesce", ["get", "rank"], 50];
+  m.addLayer({ id: "limites-noms", type: "symbol", source: "limites", "source-layer": "place", minzoom: 3,
+    filter: ["any",
+      ["all", ["==", classe, "city"], ["<=", rang, ["step", ["zoom"], 2, 4, 3, 5, 4, 6, 6, 7, 7, 8, 99]]],
+      ["all", ["==", classe, "town"], [">=", ["zoom"], 10]],
+      ["all", ["==", classe, "village"], [">=", ["zoom"], 11]]],
+    layout: {
+      "text-field": nom, "text-max-width": 8, "text-padding": 6,
+      "text-font": ["match", classe, "village", ["literal", ["Noto Sans Regular"]], ["literal", ["Noto Sans Bold"]]],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 8, ["match", classe, "city", 13.5, 11], 14, ["match", classe, "city", 19, "town", 15, 13]],
+      "symbol-sort-key": ["+", ["match", classe, "city", 0, "town", 100, 200], rang],
+    },
+    paint: texte });
+  m.addLayer({ id: "limites-noms-pays", type: "symbol", source: "limites", "source-layer": "place", maxzoom: 8,
+    // Les micro-États et dépendances (rang élevé) attendent qu'on s'approche
+    filter: ["all", ["==", classe, "country"], ["<=", rang, ["step", ["zoom"], 2, 5, 3, 6, 99]]],
+    layout: { "text-field": nom, "text-font": ["Noto Sans Bold"], "text-transform": "uppercase", "text-letter-spacing": 0.18,
+      "text-max-width": 7, "text-padding": 8, "symbol-sort-key": rang,
+      "text-size": ["interpolate", ["linear"], ["zoom"], 2, ["match", rang, 1, 11, 2, 10, 9], 6, ["match", rang, 1, 17, 2, 15, 11.5]] },
+    paint: { ...texte, "text-opacity": ["interpolate", ["linear"], ["zoom"], 7, 1, 8, 0] } });
+}
+// Sur l'imagerie : traits blancs sur halo sombre, et noms. Sur un plan, le fond porte déjà les noms :
+// seules les limites restent, en violet (comme sur les cartes papier), sans halo
+export function fondLimites(m, satellite) {
+  if (!m.getLayer("limites-noms")) return;
+  for (const id of ["limites-noms-regions", "limites-noms", "limites-noms-pays", ...NIVEAUX.map(([n]) => `${n}-halo`)]) {
+    m.setLayoutProperty(id, "visibility", satellite ? "visible" : "none");
+  }
+  for (const [id, , , zoom, opacite] of NIVEAUX) {
+    m.setPaintProperty(id, "line-color", satellite ? "#fff" : "#8E24AA");
+    m.setPaintProperty(id, "line-opacity", fondu(zoom, satellite ? opacite : opacite * 0.75));
+  }
+}
+
 // Boutons pour tourner la carte : plus simple que le geste à deux doigts ou le clic droit,
 // plus un bouton « Recentrer » (s'il est fourni) qui garde l'angle et l'inclinaison
 const FLECHE = (sens) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="margin:auto${sens > 0 ? ";transform:scaleX(-1)" : ""}"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 3v4.5h4.5"/></svg>`;
