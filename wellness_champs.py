@@ -8,6 +8,9 @@ les clés de l'API Suunto, ou un code choisi à la main. Les clés sont comparé
 """
 from __future__ import annotations
 
+import json
+from datetime import datetime
+
 ALIAS = {
     "sommeil_profond": ("deepsleep", "deepsleepduration", "deepsleepsecs", "deepsleepseconds", "garmindeepsleep"),
     "sommeil_leger": ("lightsleep", "lightsleepduration", "lightsleepsecs", "lightsleepseconds", "garminlightsleep"),
@@ -42,3 +45,32 @@ def phases_en_heures(champs: dict) -> dict:
     total = sum(v for t, v in brut.items() if t in PHASES)
     div = 60 if 0 < total < 1440 else 3600
     return {t: v / div for t, v in brut.items()}
+
+
+_STADES = {"core": "leger", "light": "leger", "asleep": "leger", "asleepunspecified": "leger", "deep": "profond",
+           "rem": "paradoxal", "awake": "eveil", "wake": "eveil", "inbed": None}
+
+
+def chronologie(champs: dict) -> list[list[str]]:
+    """Segments [début, fin, phase] triés, lus dans « SleepStages » (JSON texte ou liste) :
+    [{"start": "2026-12-02T22:31:05", "end": "…", "stage": "core"}, …]. Heures locales sans fuseau.
+    Segments illisibles, inconnus ou de durée nulle ignorés."""
+    brut = champs.get("sleepstages")
+    if isinstance(brut, str):
+        try:
+            brut = json.loads(brut)
+        except ValueError:
+            return []
+    out = []
+    for s in brut if isinstance(brut, list) else []:
+        if not isinstance(s, dict):
+            continue
+        phase = _STADES.get(str(s.get("stage", "")).lower().replace("_", "").replace(" ", ""))
+        try:
+            debut = datetime.fromisoformat(str(s.get("start"))[:19])
+            fin = datetime.fromisoformat(str(s.get("end"))[:19])
+        except ValueError:
+            continue
+        if phase and fin > debut:
+            out.append([debut.isoformat(timespec="seconds"), fin.isoformat(timespec="seconds"), phase])
+    return sorted(out)

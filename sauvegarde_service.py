@@ -14,7 +14,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from models import (Activite, Douleur, Exclusion, JournalCalcul, MarqueurJour, Mensuration, MesureSante, NuitSommeil,
+from models import (Activite, Douleur, Exclusion, JournalCalcul, MarqueurJour, Mensuration, MesureSante, NuitSommeil, PhasesNuit,
                     Objectif, ObjectifCourse, PoidsUtilisateur, ReleveDouleur, RessentiMatin, Sauvegarde, SeancePrevue,
                     Segment, TraceGPS, Utilisateur)
 
@@ -55,6 +55,7 @@ def exporter(db: Session, user: Utilisateur, avec_traces: bool = True) -> dict:
         "mesures_sante": [_dump(m) for m in db.query(MesureSante).filter_by(utilisateur_id=user.id)
                           .order_by(MesureSante.jour, MesureSante.type).all()],
         "nuits_sommeil": tout(NuitSommeil, NuitSommeil.jour),
+        "phases_nuit": tout(PhasesNuit, PhasesNuit.jour),
         "seances_prevues": tout(SeancePrevue, SeancePrevue.jour),
         "segments": tout(Segment, Segment.id),
         "marqueurs_jour": tout(MarqueurJour, MarqueurJour.id),

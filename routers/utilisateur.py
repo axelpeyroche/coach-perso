@@ -15,7 +15,7 @@ from carnet_service import synchroniser_physiologie
 from database import obtenir_session
 from deps import (_create_token, _hash_password, _verify_password, compter_echec, get_current_user, limiter,
                   normaliser_email, verifier_mot_de_passe_robuste)
-from models import (Activite, Animation, Equipement, EquipementActivite, ItineraireFavori, MeteoActivite, Segment, MesureSante, NuitSommeil, Objectif, ObjectifCourse, Pictogramme, PoidsUtilisateur, SeancePrevue, TraceGPS,
+from models import (Activite, Animation, Equipement, EquipementActivite, ItineraireFavori, MeteoActivite, Segment, MesureSante, NuitSommeil, PhasesNuit, Objectif, ObjectifCourse, Pictogramme, PoidsUtilisateur, SeancePrevue, TraceGPS,
                     Utilisateur)
 
 router = APIRouter()
@@ -296,6 +296,7 @@ def supprimer_compte(payload: SuppressionCompteSchema, current_user: Utilisateur
         db.query(modele).filter_by(utilisateur_id=current_user.id).delete()
     db.query(MesureSante).filter_by(utilisateur_id=current_user.id).delete()
     db.query(NuitSommeil).filter_by(utilisateur_id=current_user.id).delete()
+    db.query(PhasesNuit).filter_by(utilisateur_id=current_user.id).delete()
     db.query(SeancePrevue).filter_by(utilisateur_id=current_user.id).delete()
     db.query(ObjectifCourse).filter_by(utilisateur_id=current_user.id).delete()
     mes_activites = db.query(Activite.id).filter_by(utilisateur_id=current_user.id)

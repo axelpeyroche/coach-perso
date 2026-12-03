@@ -37,3 +37,22 @@ def test_diagnostic_phases_suunto():
     assert "DeepSleepDuration" in vide["phases"]["conseil"]
     coros = {p["id"]: p for p in diag.controles("coros", [], [], set(), None, maintenant)}
     assert "pas les phases" in coros["phases"]["conseil"]
+
+
+def test_chronologie_companion():
+    texte = ('[{"start":"2026-12-02T23:10:00","end":"2026-12-02T23:40:00","stage":"deep"},'
+             '{"start":"2026-12-02T22:31:05","end":"2026-12-02T23:10:00","stage":"core"},'
+             '{"start":"2026-12-03T03:00:00","end":"2026-12-03T03:05:00","stage":"awake"},'
+             '{"start":"2026-12-03T04:00:00","end":"2026-12-03T04:30:00","stage":"rem"},'
+             '{"start":"2026-12-03T05:00:00","end":"2026-12-03T05:00:00","stage":"core"},'
+             '{"start":"x","end":"y","stage":"core"},{"start":"2026-12-03T05:00:00","end":"2026-12-03T06:00:00","stage":"inBed"}]')
+    seg = wc.chronologie(wc.normaliser({"SleepStages": texte}))
+    assert [s[2] for s in seg] == ["leger", "profond", "eveil", "paradoxal"]
+    assert seg[0] == ["2026-12-02T22:31:05", "2026-12-02T23:10:00", "leger"]
+
+
+def test_chronologie_absente_ou_illisible():
+    assert wc.chronologie({}) == []
+    assert wc.chronologie({"sleepstages": "pas du json"}) == []
+    assert wc.chronologie({"sleepstages": [{"start": "2026-12-02T22:00:00Z", "end": "2026-12-02T23:00:00Z", "stage": "REM"}]}) \
+        == [["2026-12-02T22:00:00", "2026-12-02T23:00:00", "paradoxal"]]

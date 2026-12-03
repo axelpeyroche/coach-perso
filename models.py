@@ -162,6 +162,20 @@ class MesureSante(Base):
     valeur: Mapped[float] = mapped_column(Float, nullable=False)
 
 
+class PhasesNuit(Base):
+    """Chronologie des phases d'une nuit (champ perso « SleepStages » d'Intervals Companion) :
+    JSON [[début, fin, phase], …], heures locales ISO, phase = profond | leger | paradoxal | eveil."""
+    __tablename__ = "phases_nuit"
+    __table_args__ = (
+        UniqueConstraint("utilisateur_id", "jour", name="uq_phases_nuit_jour"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    utilisateur_id: Mapped[int] = mapped_column(ForeignKey("utilisateurs.id"), nullable=False, index=True)
+    jour: Mapped[date] = mapped_column(Date, nullable=False)  # jour du réveil
+    segments: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class NuitSommeil(Base):
     """Nuit importée par l'ancien raccourci « Carnet – Sommeil » ou l'export Santé (fonction retirée) :
     conservée pour l'export du compte et l'effacement depuis Sources (/api/sommeil/nuits-importees)."""

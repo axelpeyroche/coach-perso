@@ -24,7 +24,7 @@ import intervals_service as iv
 import suivi_service as sv
 from database import SessionLocal, obtenir_session
 from deps import est_admin, get_current_user, http_bearer
-from models import MesureSante, NuitSommeil, Utilisateur
+from models import MesureSante, NuitSommeil, PhasesNuit, Utilisateur
 
 router = APIRouter()
 _log = logging.getLogger(__name__)
@@ -252,6 +252,23 @@ def synchro_matin_autres_comptes(sauf_id: int) -> dict:
     finally:
         _verrou_autres.release()
     return bilan
+
+
+# ── Chronologie des phases d'une nuit (hypnogramme du Résumé) ──
+@router.get("/api/sommeil/chronologie", summary="Phases d'une nuit dans l'ordre (jour du réveil, la dernière par défaut)")
+def chronologie_nuit(jour: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                     current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+    import json
+    q = db.query(PhasesNuit).filter(PhasesNuit.utilisateur_id == current_user.id)
+    p = (q.filter(PhasesNuit.jour == datetime.fromisoformat(jour).date()).first() if jour
+         else q.order_by(PhasesNuit.jour.desc()).first())
+    if not p:
+        return {"jour": jour, "segments": []}
+    try:
+        segments = json.loads(p.segments)
+    except ValueError:
+        segments = []
+    return {"jour": p.jour.isoformat(), "segments": segments}
 
 
 # ── Nuits importées par l'ancien raccourci / l'export Santé (fonction retirée) ──

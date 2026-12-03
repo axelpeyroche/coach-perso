@@ -28,7 +28,7 @@ import analyses_service as an
 import carnet_service as cs
 import decoupage as dc
 import wellness_champs as wc
-from models import Activite, MesureSante, TraceGPS, Utilisateur
+from models import Activite, MesureSante, PhasesNuit, TraceGPS, Utilisateur
 
 _log = logging.getLogger(__name__)
 
@@ -270,6 +270,7 @@ def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, compl
     masse_grasse: list[tuple] = []
     recus = {"fc_repos": 0, "vfc": 0, "vo2max": 0, "sommeil": 0, "fc_sommeil": 0, "score_sommeil": 0, "spo2": 0}
     vus_sommeil: dict[str, int] = {}
+    chronos: dict = {}
     for w in lignes if isinstance(lignes, list) else []:
         try:
             jour = datetime.fromisoformat(str(w.get("id"))[:10]).date()
@@ -287,6 +288,9 @@ def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, compl
         for k, v in w.items():
             if v not in (None, 0, "") and ("sleep" in k.lower() or "awake" in k.lower() or "bedtime" in k.lower()):
                 vus_sommeil[k] = vus_sommeil.get(k, 0) + 1
+        segments = wc.chronologie(champs)
+        if segments:
+            chronos[jour] = segments
         for t, h in wc.phases_en_heures(champs).items():
             recus[t] = recus.get(t, 0) + 1
             items.append((t, jour, h))
@@ -323,6 +327,18 @@ def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, compl
                 if (t, jour) not in deja:
                     items.append((t, jour, float(w[cle])))
     recus["champs_sommeil"] = vus_sommeil
+    if chronos:   # chronologie des phases (Companion « SleepStages ») : la dernière lecture fait foi
+        recus["chronologie"] = len(chronos)
+        existants = {p.jour: p for p in db.query(PhasesNuit).filter(
+            PhasesNuit.utilisateur_id == user.id, PhasesNuit.jour.in_(list(chronos)))}
+        for jour, segments in chronos.items():
+            texte = json.dumps(segments, separators=(",", ":"))
+            if jour in existants:
+                if not completer:
+                    existants[jour].segments = texte
+            else:
+                db.add(PhasesNuit(utilisateur_id=user.id, jour=jour, segments=texte))
+        db.commit()
     if masse_grasse:   # balance connectée à Intervals : une saisie manuelle du même jour garde la priorité
         import corps_service
         for jour, v in masse_grasse:
