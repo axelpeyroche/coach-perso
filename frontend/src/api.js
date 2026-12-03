@@ -235,6 +235,7 @@ export const getIntervals = () => api.get("/intervals").then((r) => r.data);
 export const connecterIntervals = (cle, athlete_id) => api.put("/intervals", { cle, athlete_id }).then((r) => r.data);
 // Nuits importées par l'ancien raccourci Sommeil / l'export Santé : à effacer pour revenir à Intervals.icu
 export const getChronologieNuit = (jour) => api.get("/sommeil/chronologie", { params: { jour } }).then((r) => r.data);
+export const getAnalyseSommeil = (jours = 28) => api.get("/sommeil/analyse", { params: { jours } }).then((r) => r.data);
 export const getNuitsImportees = () => api.get("/sommeil/nuits-importees").then((r) => r.data);
 export const effacerNuitsImportees = () => api.delete("/sommeil/nuits-importees", { timeout: 120000 }).then((r) => r.data);
 export const deconnecterIntervals = () => api.delete("/intervals").then((r) => r.data);

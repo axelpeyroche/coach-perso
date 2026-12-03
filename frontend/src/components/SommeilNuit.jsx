@@ -63,10 +63,10 @@ function Anneau({ score, parts }) {
 // Chronologie : une ligne par phase (éveil en haut, profond en bas), comme l'app Santé.
 // Les heures sont locales sans fuseau : lues telles quelles par le navigateur.
 const LIGNES = { eveil: 0, paradoxal: 1, leger: 2, profond: 3 };
-const COULEUR_SEG = { eveil: EVEIL.couleur, paradoxal: "rgb(var(--cyan))", leger: "rgb(var(--blue))", profond: "rgb(var(--indigo))" };
+export const COULEUR_SEG = { eveil: EVEIL.couleur, paradoxal: "rgb(var(--cyan))", leger: "rgb(var(--blue))", profond: "rgb(var(--indigo))" };
 const minutes = (iso) => new Date(iso).getTime() / 60000;
 
-function Hypnogramme({ segments }) {
+export function Hypnogramme({ segments }) {
   const t0 = minutes(segments[0][0]);
   const t1 = Math.max(...segments.map((s) => minutes(s[1])));
   const duree = t1 - t0;

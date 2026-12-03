@@ -271,6 +271,59 @@ def chronologie_nuit(jour: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d
     return {"jour": p.jour.isoformat(), "segments": segments}
 
 
+@router.get("/api/sommeil/analyse", summary="Analyses tirées de la chronologie des phases (cycles, réveils, nuit type…)")
+def analyse_chronologie(jours: int = Query(28, ge=7, le=120),
+                        current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+    import json
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    import carnet_service as cs
+    import sommeil_chrono as sc
+    from models import Activite, RessentiMatin
+
+    auj = datetime.now(ZoneInfo(current_user.fuseau_horaire or "Europe/Paris")).date()
+    depuis = auj - timedelta(days=jours - 1)
+    lignes = (db.query(PhasesNuit).filter(PhasesNuit.utilisateur_id == current_user.id, PhasesNuit.jour >= depuis)
+              .order_by(PhasesNuit.jour).all())
+    # Entraînement de la veille : charge du jour et séance finie le soir
+    acts = db.query(Activite).filter(Activite.utilisateur_id == current_user.id,
+                                     Activite.debut >= datetime.combine(auj - timedelta(days=90), datetime.min.time())).all()
+    charges: dict = {}
+    soir: set = set()
+    for a in acts:
+        j = a.debut.date()
+        charges[j] = charges.get(j, 0.0) + cs.charge(a)
+        fin = a.debut + timedelta(seconds=a.duree_sec or 0)
+        if (a.duree_sec or 0) >= 900 and (fin.hour >= sc.HEURE_TARDIVE or fin.date() > j):
+            soir.add(j)
+    seuil = sc.seuil_charge(list(charges.values()))
+    energie = {r.jour: r.energie for r in db.query(RessentiMatin).filter(
+        RessentiMatin.utilisateur_id == current_user.id, RessentiMatin.jour >= depuis)}
+    nuits, chronologies = [], []
+    for p in lignes:
+        try:
+            segments = json.loads(p.segments)
+        except ValueError:
+            continue
+        ind = sc.indicateurs(segments)
+        if not ind:
+            continue
+        veille = p.jour - timedelta(days=1)
+        chronologies.append(segments)
+        nuits.append({"jour": p.jour.isoformat(), **ind, "segments": segments,
+                      "charge_veille": round(charges.get(veille, 0.0)),
+                      "chargee": (charges.get(veille, 0.0) >= seuil) if seuil else None,
+                      "soir": veille in soir, "energie": energie.get(p.jour)})
+    return {
+        "jours": jours, "nuits": nuits, "moyennes": sc.moyennes(nuits),
+        "profil": sc.profil_type(chronologies) if len(chronologies) >= 3 else [],
+        "entrainement": {"seuil_charge": round(seuil) if seuil else None,
+                         "chargee": sc.comparer(nuits, "chargee"), "soir": sc.comparer(nuits, "soir")},
+        "phase_reveil": sc.par_phase_reveil(nuits),
+    }
+
+
 # ── Nuits importées par l'ancien raccourci / l'export Santé (fonction retirée) ──
 # Leur durée et leur score maison avaient remplacé ceux d'Intervals.icu : l'utilisateur peut les effacer,
 # puis le sommeil de ces jours est relu sur Intervals.icu.

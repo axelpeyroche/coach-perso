@@ -109,6 +109,42 @@ export const GLOSSAIRE = {
     calcul: "Écart-type des horaires sur les dernières nuits, en minutes.",
     lire: "Sous 30 min : très régulier. Au-delà de 60 min : l'horloge interne est bousculée, même avec assez d'heures.",
   },
+  architecture_nuit: {
+    titre: "Architecture de la nuit",
+    quoi: "L'ordre dans lequel tes phases de sommeil s'enchaînent : les cycles, le profond du début de nuit, le paradoxal du matin.",
+    calcul: "À partir de la chronologie des phases envoyée par la montre. Un cycle se termine à la fin d'un épisode de paradoxal. L'efficacité est le temps endormi divisé par le temps total entre le début et la fin de la nuit enregistrée. L'endormissement est le premier sommeil détecté : le temps mis à s'endormir n'est pas mesuré.",
+    lire: "Repères chez l'adulte : 4 à 6 cycles de 70 à 110 min, plus de la moitié du profond dans le premier tiers de la nuit, un premier paradoxal 60 à 120 min après l'endormissement, une efficacité de 85 % et plus. La montre estime les phases : regarde la tendance sur plusieurs nuits.",
+  },
+  reveils_nocturnes: {
+    titre: "Réveils nocturnes",
+    quoi: "Les moments éveillés entre ton endormissement et ton dernier sommeil.",
+    calcul: "Chaque passage « éveillé » de la chronologie compte pour un réveil ; ceux de 5 min et plus sont comptés à part, avec leur heure.",
+    lire: "Plusieurs réveils très courts par nuit sont normaux. Des réveils longs qui reviennent à la même heure méritent qu'on en cherche la cause (bruit, chaleur, repas tardif, etc.).",
+  },
+  nuits_cote_a_cote: {
+    titre: "Nuits côte à côte",
+    quoi: "Une frise par nuit, toutes alignées sur la même horloge.",
+    calcul: "Chaque couleur est une phase, placée à son heure réelle. La durée à droite est le temps endormi.",
+    lire: "Des frises alignées à gauche et à droite : des horaires stables. Le profond (indigo) se regroupe normalement à gauche, le paradoxal (cyan) à droite.",
+  },
+  nuit_type: {
+    titre: "Nuit type",
+    quoi: "Ta nuit moyenne, heure par heure.",
+    calcul: "Pour chaque quart d'heure, la part des nuits passées dans chaque phase. Affichée à partir de 3 nuits avec chronologie.",
+    lire: "La hauteur totale montre à quelle heure tu dors le plus souvent ; les couleurs montrent la phase dominante à ce moment-là.",
+  },
+  sommeil_entrainement: {
+    titre: "Sommeil après l'entraînement",
+    quoi: "Tes nuits après une grosse journée ou une séance du soir, face aux autres nuits.",
+    calcul: "Grosse journée : charge (minutes × effort ressenti) dans le quart le plus élevé de tes jours d'entraînement des 90 derniers jours. Séance du soir : terminée après 19 h. Il faut au moins 3 nuits de chaque côté pour comparer.",
+    lire: "Un écart net et répété (moins de profond, plus de réveils) indique comment ton sommeil réagit. Sur quelques nuits, c'est une piste, pas une preuve : d'autres causes jouent aussi.",
+  },
+  phase_reveil: {
+    titre: "Phase au réveil",
+    quoi: "La phase de sommeil dans laquelle tu te trouvais juste avant de te réveiller.",
+    calcul: "Dernière phase de sommeil de la chronologie, croisée avec l'énergie notée dans « Ressenti du matin ». La moyenne s'affiche à partir de 3 matins notés par phase.",
+    lire: "On sort en général plus facilement d'un sommeil léger ou paradoxal que d'un sommeil profond, qui peut laisser une sensation de lourdeur.",
+  },
   phases_sommeil: {
     titre: "Phases du sommeil",
     quoi: "Le temps passé en sommeil profond, léger, paradoxal et éveillé.",

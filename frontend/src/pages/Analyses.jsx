@@ -20,6 +20,7 @@ import { ProfilAthlete, RadarProfil, Musculation } from "../components/Capacites
 import { Tests, Prediction } from "../components/CapacitesTests";
 import { CourbeAllure, ProfilVitesse, EquilibreCharges, Pentes, SeuilAerobie, Reperes, Simulateur } from "../components/CapacitesAvancees";
 import { RegulariteSommeil, RecupFc, AsymetrieMarche } from "../components/MesuresCompanion";
+import ChronologieSommeil from "../components/ChronologieSommeil";
 import {
   TendanceVfc, FenetreSommeil, EffetNuit, TempsRecuperation, Chaleur, TendancesLongues, CompositionCorporelle,
 } from "../components/CorpsAnalyses";
@@ -1614,7 +1615,7 @@ const ANCRES = {
   tests: "capacites", prediction_course: "capacites",
   recuperation: "corps", signaux: "corps", pas: "corps", poids: "corps", marqueurs: "corps", douleurs: "corps",
   tendance_vfc: "corps", effet_nuit: "corps", temps_recuperation: "corps", chaleur: "corps", saisons: "corps", composition: "corps",
-  dette: "sommeil", regularite: "sommeil", fenetre: "sommeil",
+  dette: "sommeil", regularite: "sommeil", fenetre: "sommeil", architecture: "sommeil", reveils: "sommeil",
   foulee: "technique", denivele: "technique",
   plan: "bilan", annuel: "bilan", correlations: "bilan",
 };
@@ -1764,6 +1765,7 @@ export default function Analyses() {
           <Ancre id="fenetre"><FenetreSommeil c={a.corps?.chronotype} /></Ancre>
           <Nuits r={a.recuperation} />
           <Ancre id="regularite"><RegulariteSommeil /></Ancre>
+          <ChronologieSommeil />
         </Section>
       )}
 
