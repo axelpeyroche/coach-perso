@@ -101,7 +101,7 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
       </div>
 
       {o.type === "course" ? (
-        <div className={clsx("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-4")}>
+        <div className={clsx("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]")}>
           <Tuile label="Distance" value={o.distance_km ? `${fmtDistance(o.distance_km, 2)}` : "—"} sub={o.dplus_m ? `${o.dplus_m} m D+` : null} />
           <Tuile label="Objectif" value={o.temps_cible_sec ? o.temps_cible_str : "—"} sub={o.allure_cible_str} />
           {o.realise ? (
@@ -357,13 +357,13 @@ export default function Objectifs() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
             {actifs.map((o) => <ObjectifCarte key={o.id} o={o} onEdit={setModal} />)}
           </div>
           {passes.length > 0 && (
             <div className="space-y-1.5">
               <h2 className="entete-liste">Terminés</h2>
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="grid gap-3 lg:grid-cols-2 lg:[&>*:last-child:nth-child(odd)]:col-span-2">
                 {passes.map((o) => <ObjectifCarte key={o.id} o={o} onEdit={setModal} />)}
               </div>
             </div>
