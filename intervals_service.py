@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 import analyses_service as an
 import carnet_service as cs
 import decoupage as dc
+import wellness_champs as wc
 from models import Activite, MesureSante, TraceGPS, Utilisateur
 
 _log = logging.getLogger(__name__)
@@ -255,7 +256,7 @@ def resume_flux(streams: list, sport: str) -> dict:
 
 
 def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, completer: bool = False) -> tuple[int, dict]:
-    """Sommeil de chaque nuit (durée, phases et score via Intervals Companion, FC moyenne, SpO2, respiration),
+    """Sommeil de chaque nuit (durée, phases et score : Companion, Garmin, Suunto, COROS…, FC moyenne, SpO2, respiration),
     pas de la journée ; FC repos, VFC (SDNN) et VO2max seulement pour les jours sans valeur
     (celles déjà présentes, dont l'ancien raccourci iOS, restent la référence).
     completer=True : n'ajoute que les jours absents du carnet, sans modifier aucune valeur existante.
@@ -279,19 +280,16 @@ def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, compl
         if w.get("sleepSecs"):
             recus["sommeil"] += 1
             items.append(("sommeil", jour, w["sleepSecs"] / 3600))
-        # Phases : champs personnalisés DeepSleep / LightSleep / REMSleep et temps éveillé (« Awake Time »),
-        # en secondes, remplis par Intervals Companion
-        champs = {k.lower().replace("_", ""): v for k, v in w.items()}
+        # Phases et temps éveillé : champs personnalisés dont le code dépend de la source
+        # (Companion : DeepSleep… ; Suunto : DeepSleepDuration… ; voir wellness_champs)
+        champs = wc.normaliser(w)
         # Diagnostic : champs de sommeil remplis tels qu'Intervals les nomme (ex. un code de champ perso inattendu)
         for k, v in w.items():
-            if v not in (None, 0, "") and ("sleep" in k.lower() or "awake" in k.lower()):
+            if v not in (None, 0, "") and ("sleep" in k.lower() or "awake" in k.lower() or "bedtime" in k.lower()):
                 vus_sommeil[k] = vus_sommeil.get(k, 0) + 1
-        eveil = next((c for c in ("awaketime", "awake", "awakesleep", "awakesecs") if c in champs), "awaketime")
-        for cle, t in (("deepsleep", "sommeil_profond"), ("lightsleep", "sommeil_leger"), ("remsleep", "sommeil_paradoxal"),
-                       (eveil, "sommeil_eveil")):
-            if isinstance(champs.get(cle), (int, float)) and champs[cle] > 0:
-                recus[t] = recus.get(t, 0) + 1
-                items.append((t, jour, champs[cle] / 3600))
+        for t, h in wc.phases_en_heures(champs).items():
+            recus[t] = recus.get(t, 0) + 1
+            items.append((t, jour, h))
         for cle, t in (("avgSleepingHR", "fc_sommeil"), ("sleepScore", "score_sommeil"),
                        ("spO2", "spo2"), ("respiration", "respiration"), ("steps", "pas")):
             if w.get(cle):
@@ -304,11 +302,16 @@ def synchroniser_wellness(db: Session, user: Utilisateur, depuis, jusqu_a, compl
             if isinstance(champs.get(cle), (int, float)) and champs[cle] > 0:
                 recus[t] = recus.get(t, 0) + 1
                 items.append((t, jour, champs[cle] / div))
-        for cle, t in (("sleepstartlocal", "coucher"), ("sleependlocal", "lever")):
+        for t in ("coucher", "lever"):
+            v = wc.valeur(champs, t)
             try:
-                h = datetime.fromisoformat(str(champs.get(cle)))
+                h = datetime.fromisoformat(str(v).replace("Z", "+00:00")) if isinstance(v, str) else None
             except ValueError:
+                h = None
+            if h is None:
                 continue
+            if h.tzinfo:  # heure UTC (ex. Suunto) → heure locale
+                h = h.astimezone(ZoneInfo(user.fuseau_horaire or "Europe/Paris"))
             heure = h.hour + h.minute / 60 + h.second / 3600
             if t == "coucher" and h.date() >= jour:  # endormi après minuit
                 heure += 24

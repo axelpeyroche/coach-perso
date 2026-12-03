@@ -144,7 +144,7 @@ export default function ModalActivite({ activite, onClose, onEnregistre, onSuppr
           </div>
           {f.rpe === "" && <p className="text-[12px] text-ios-orange mt-1.5 px-1">À noter avant d'enregistrer</p>}
           {activite?.rpe_estime && (
-            <p className="text-[12px] text-label-2 mt-1.5 px-1">Pré-rempli avec l'effort estimé par l'Apple Watch : enregistre pour le confirmer.</p>
+            <p className="text-[12px] text-label-2 mt-1.5 px-1">Pré-rempli avec l'effort estimé par la montre : enregistre pour le confirmer.</p>
           )}
         </Champ>
         <Champ label="Ressenti">

@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Optional
 
+import wellness_champs as wc
+
 MONTRES = {
     "apple": "Apple Watch",
     "garmin": "Garmin",
@@ -53,6 +55,23 @@ def conseil_forme(montre: Optional[str]) -> str:
                 "de bien-être (sommeil, FC au repos, VFC) est activé. Toutes les marques n'envoient pas tout.")
     return ("Ces données viennent du champ « Wellness » d'Intervals.icu : vérifie dans Settings › Connections "
             "que le service de ta montre envoie le sommeil et la fréquence cardiaque.")
+
+
+def conseil_phases(montre: Optional[str]) -> str:
+    """Les phases ne sont pas un champ natif d'Intervals.icu : elles passent par des champs personnalisés."""
+    if montre == "apple":
+        return ("Les phases arrivent par des champs personnalisés d'Intervals.icu (DeepSleep, LightSleep, REMSleep) "
+                "remplis par Companion : vérifie dans ses réglages que l'envoi des phases de sommeil est activé.")
+    if montre == "suunto":
+        return ("Sur intervals.icu › Settings › Wellness, crée les champs personnalisés DeepSleepDuration, "
+                "LightSleepDuration et REMSleepDuration (cocher « Download wellness data ») : ce sont les noms "
+                "des phases dans les données Suunto ; dès qu'Intervals.icu les remplit, le carnet les affiche.")
+    if montre in ("garmin", "coros", "polar"):
+        return (f"Intervals.icu ne reçoit de {_nom(montre)} que la durée de la nuit (et selon la marque le score), "
+                "pas les phases. Si un service les envoie dans des champs personnalisés DeepSleep, LightSleep, "
+                "REMSleep (en secondes), le carnet les affiche.")
+    return ("Les phases passent par des champs personnalisés d'Intervals.icu (DeepSleep, LightSleep, REMSleep, "
+            "en secondes) : le carnet les lit dès qu'ils sont remplis.")
 
 
 def _point(id_: str, titre: str, statut: str, detail: str, conseil: Optional[str] = None,
@@ -135,7 +154,7 @@ def controles(montre: Optional[str], activites: list, wellness: list, ids_carnet
 
     for id_, titre, cles, facultatif in (
         ("sommeil", "Sommeil", ("sleepsecs",), False),
-        ("phases", "Phases de sommeil", ("deepsleep", "lightsleep", "remsleep"), True),
+        ("phases", "Phases de sommeil", tuple(c for t in wc.PHASES for c in wc.ALIAS[t]), True),
         ("fc_repos", "FC au repos", ("restinghr",), False),
         ("vfc", "Variabilité cardiaque (VFC)", ("hrv", "hrvsdnn"), True),
         ("pas", "Pas", ("steps",), True),
@@ -149,9 +168,8 @@ def controles(montre: Optional[str], activites: list, wellness: list, ids_carnet
             conseil = "Facultatif : pèse-toi avec une balance reliée à Intervals.icu, ou note ton poids dans le carnet."
             statut = "ok" if n else "absent"
             detail = f"{_jours(n)} sur les {JOURS_FORME} derniers." if n else "Aucune pesée reçue (tu peux la noter dans le carnet)."
-        elif id_ == "phases" and montre == "apple":
-            conseil = ("Les phases arrivent par des champs personnalisés d'Intervals.icu (DeepSleep, LightSleep, REMSleep) "
-                       "remplis par Companion : vérifie dans ses réglages que l'envoi des phases de sommeil est activé.")
+        elif id_ == "phases":
+            conseil = conseil_phases(montre)
         elif id_ == "sommeil" or id_ == "phases":
             conseil = conseil_forme(montre) + " Porte la montre la nuit."
         else:

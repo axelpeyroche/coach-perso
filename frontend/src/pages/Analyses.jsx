@@ -24,6 +24,7 @@ import {
   TendanceVfc, FenetreSommeil, EffetNuit, TempsRecuperation, Chaleur, TendancesLongues, CompositionCorporelle,
 } from "../components/CorpsAnalyses";
 import api, { getAnalyses } from "../api";
+import { useMontre } from "../montre";
 import { fmtAllureSec, fmtDate, fmtDuree, nombre, sportInfo, fmtDistance } from "../carnet";
 
 const BLEU = "rgb(var(--blue))";
@@ -428,7 +429,7 @@ function Recuperation({ r }) {
 // Moyennes sur la période (la dernière nuit est détaillée dans le Résumé)
 const moy7 = (m, unite, d = 0) => (m?.moy_7j != null ? `7 j : ${nombre(m.moy_7j, d)} ${unite}` : null);
 
-// Phases (champs personnalisés remplis par Intervals Companion), en heures. La dernière nuit est détaillée dans le Résumé.
+// Phases (champs personnalisés remplis par Companion ou la marque de la montre), en heures. La dernière nuit est détaillée dans le Résumé.
 const PHASES = [
   { cle: "sommeil_profond", label: "Profond", couleur: INDIGO },
   { cle: "sommeil_leger", label: "Léger", couleur: BLEU },
@@ -587,6 +588,7 @@ function ResumeNuits({ s, points }) {
 }
 
 function Nuits({ r }) {
+  const m = useMontre();
   const nuits = useMemo(() => (r?.points ?? [])
     .filter((p) => p.sommeil != null || p.fc_sommeil != null || aPhases(p))
     .slice(-60)
@@ -647,10 +649,11 @@ function Nuits({ r }) {
                 <Line dataKey="spo2" name="SpO2" stroke={CYAN} strokeWidth={2} dot={{ r: 2, strokeWidth: 0, fill: CYAN }} connectNulls />
               </LineChart>
             </ResponsiveContainer>
-          ) : <Vide>Pas de SpO2 pour ces nuits : active sa mesure nocturne sur la montre, elle suivra par Intervals Companion.</Vide>}
+          ) : <Vide>Pas de SpO2 pour ces nuits : active sa mesure nocturne sur la montre et son envoi {m.reglage}.</Vide>}
         </Graphe>
-        <Graphe titre="Score de sommeil" couleur={VIOLET} sousTitre={score.length ? "sur 100, calculé par Intervals Companion" : "pas encore reçu"}
-          note="Apple ne partage son propre score avec aucune autre app : celui-ci est calculé par Intervals Companion à partir de la nuit, il peut donc différer de quelques points de celui de l'app Santé.">
+        <Graphe titre="Score de sommeil" couleur={VIOLET} sousTitre={score.length ? `sur 100, calculé par ${m.source}` : "pas encore reçu"}
+          note={m.apple ? "Apple ne partage son propre score avec aucune autre app : celui-ci est calculé par Intervals Companion à partir de la nuit, il peut donc différer de quelques points de celui de l'app Santé."
+            : `Score calculé par ${m.source} et transmis par Intervals.icu.`}>
           {score.length ? (
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={score} margin={{ left: 0, right: 0, top: 4 }}>
@@ -662,7 +665,7 @@ function Nuits({ r }) {
                 <Bar dataKey="score_sommeil" name="Score" fill={VIOLET} radius={[3, 3, 0, 0]} maxBarSize={10} />
               </BarChart>
             </ResponsiveContainer>
-          ) : <Vide>Active « Sleep score » dans l'app Intervals Companion : le score arrivera à la synchro suivante.</Vide>}
+          ) : <Vide>{m.apple ? "Active « Sleep score » dans l'app Intervals Companion" : `Active l'envoi du score de sommeil ${m.reglage}`} : le score arrivera à la synchro suivante.</Vide>}
         </Graphe>
       </div>
     </>
@@ -906,6 +909,7 @@ const SIGNAUX = {
 };
 
 function SignauxNuit({ s }) {
+  const m = useMontre();
   const [cle, setCle] = useState("respiration");
   const data = useMemo(() => (s?.points ?? []).map((p) => ({ ...p, label: court(p.jour) })), [s]);
   const a = s?.actuel;
@@ -914,7 +918,7 @@ function SignauxNuit({ s }) {
   if (!a && !data.some((p) => p.respiration != null || p.spo2 != null)) {
     return (
       <Graphe titre="Signaux de la nuit" couleur={CYAN}>
-        <Vide>La fréquence respiratoire et la SpO2 de la nuit arrivent par Intervals Companion : active-les dans l'app pour qu'elles soient comparées à ta normale chaque matin.</Vide>
+        <Vide>La fréquence respiratoire et la SpO2 de la nuit arrivent par Intervals.icu : active leur envoi {m.reglage} pour qu'elles soient comparées à ta normale chaque matin.</Vide>
       </Graphe>
     );
   }
@@ -965,6 +969,7 @@ function SignauxNuit({ s }) {
 const PERIODES_PAS = [["3m", "3 mois"], ["1a", "1 an"], ["tout", "Tout"]];
 
 function Pas({ p }) {
+  const m = useMontre();
   const [periode, setPeriode] = useState("3m");
   const milliers = (v) => (v == null ? "—" : nombre(Math.round(v), 0));
   const vue = useMemo(() => {
@@ -988,8 +993,9 @@ function Pas({ p }) {
   if (!vue) {
     return (
       <Graphe titre="Pas quotidiens" couleur={VERT}
-        note="Dans l'app Santé : Partage › Apps › Intervals Companion, autorise « Pas ». Puis, dans Intervals Companion, active la synchro des pas : ils arrivent avec le reste à la synchro du matin.">
-        <Vide>Aucun nombre de pas reçu : active « Steps » dans Intervals Companion, il arrivera à la synchro suivante.</Vide>
+        note={m.apple ? "Dans l'app Santé : Partage › Apps › Intervals Companion, autorise « Pas ». Puis, dans Intervals Companion, active la synchro des pas : ils arrivent avec le reste à la synchro du matin."
+          : `Active l'envoi des pas ${m.reglage} : ils arrivent avec le reste à la synchro du matin.`}>
+        <Vide>Aucun nombre de pas reçu : {m.apple ? "active « Steps » dans Intervals Companion" : `active leur envoi ${m.reglage}`}, il arrivera à la synchro suivante.</Vide>
       </Graphe>
     );
   }

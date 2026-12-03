@@ -14,6 +14,7 @@ import { Segmente } from "./ui";
 import { axeX, axeY, grille, curseur, InfoBulle, Legende, GRIS, zoom } from "./graphiques";
 import { getMensurations, putMensurations, completerMeteo } from "../api";
 import { fmtAllureSec, fmtDate, nombre } from "../carnet";
+import { useMontre } from "../montre";
 
 const VIOLET = "rgb(var(--purple))";
 const INDIGO = "rgb(var(--indigo))";
@@ -138,11 +139,12 @@ export function TendanceVfc({ t }) {
 
 // ── 1.8 Fenêtre de sommeil et chronotype ──────────────────────────────────
 export function FenetreSommeil({ c }) {
+  const m = useMontre();
   if (!c) {
     return (
       <Card>
         <Entete titre="Fenêtre de sommeil" couleur={INDIGO} aide="chronotype" />
-        <Vide>Il faut au moins 7 nuits avec heures de coucher et de réveil (Intervals Companion) pour connaître ton rythme naturel et te conseiller une heure de coucher.</Vide>
+        <Vide>Il faut au moins 7 nuits avec heures de coucher et de réveil ({m.apple ? "Intervals Companion" : "selon ce que ta montre transmet à Intervals.icu"}) pour connaître ton rythme naturel et te conseiller une heure de coucher.</Vide>
       </Card>
     );
   }

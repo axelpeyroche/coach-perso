@@ -4,15 +4,16 @@ import { useMesures } from "./Forme";
 import StatTile from "./StatTile";
 import Feuille from "./Feuille";
 import { fmtDate, fmtDuree, nombre } from "../carnet";
+import { useMontre } from "../montre";
 
-// Phases de la nuit (champs personnalisés remplis par Intervals Companion), en heures.
+// Phases de la nuit (champs personnalisés d'Intervals.icu remplis par Companion ou la marque de la montre), en heures.
 // Repères : part de la nuit chez l'adulte.
 export const PHASES = [
   { cle: "sommeil_profond", label: "Profond", couleur: "rgb(var(--indigo))", repere: [13, 23] },
   { cle: "sommeil_leger", label: "Léger", couleur: "rgb(var(--blue))", repere: [45, 60] },
   { cle: "sommeil_paradoxal", label: "Paradoxal", couleur: "rgb(var(--cyan))", repere: [20, 25] },
 ];
-// Temps éveillé pendant la nuit (champ « Awake Time » d'Intervals Companion) : hors des phases
+// Temps éveillé pendant la nuit : hors des phases
 export const EVEIL = { cle: "sommeil_eveil", label: "Éveillé", couleur: "#FF7A6B" };
 export const hm = (h) => fmtDuree(Math.round(h * 60) * 60).replace(/^(\d+)h(\d+)$/, "$1 h $2");
 // Heure de la journée (le coucher après minuit est stocké en 24 + h)
@@ -60,6 +61,7 @@ function Anneau({ score, parts }) {
 export default function SommeilNuit() {
   const { data } = useMesures();
   const [infos, setInfos] = useState(false);
+  const m = useMontre();
   if (!data) return null;
   const derniers = ["sommeil", "score_sommeil", ...PHASES.map((f) => f.cle), EVEIL.cle, "coucher", "lever"]
     .map((t) => data[t]?.derniere?.jour).filter(Boolean).sort();
@@ -95,7 +97,7 @@ export default function SommeilNuit() {
           </div>
           <button onClick={() => setInfos((v) => !v)} aria-expanded={infos} aria-label="À propos du score de sommeil"
             className="pt-1 self-start text-[12px] text-label-2 truncate">
-            {score != null ? "Intervals Companion" : "score non reçu"} · <span className="text-brand">ⓘ</span>
+            {score != null ? m.source : "score non reçu"} · <span className="text-brand">ⓘ</span>
           </button>
         </StatTile>
 
@@ -150,9 +152,13 @@ export default function SommeilNuit() {
               Bas (50 à 69), Très bas (moins de 50). La partie colorée de l'anneau correspond au score, répartie selon le temps passé dans chaque phase.</p>
             <p>Repères chez l'adulte (part de la nuit) : profond 13 à 23 %, léger 45 à 60 %, paradoxal 20 à 25 %. Une durée en orange sort de son repère.
               Profond : récupération physique et immunité. Paradoxal : mémoire et équilibre émotionnel. Léger : transition entre les deux.</p>
-            <p>Apple ne partage son propre score avec aucune autre app : celui-ci est calculé par Intervals Companion,
-              il peut différer de quelques points de l'app Santé, et le détail « Interruptions » n'est pas disponible.
-              Le temps « Éveillé » (champ « Awake Time » de Companion, en rouge) n'est pas compté dans la durée de la nuit ;
+            {m.apple ? (
+              <p>Apple ne partage son propre score avec aucune autre app : celui-ci est calculé par Intervals Companion,
+                il peut différer de quelques points de l'app Santé, et le détail « Interruptions » n'est pas disponible.</p>
+            ) : (
+              <p>Score et phases sont ceux calculés par {m.source}, transmis par Intervals.icu.</p>
+            )}
+            <p>Le temps « Éveillé » (en rouge) n'est pas compté dans la durée de la nuit ;
               ses pourcentages se calculent sur la nuit entière, éveil compris. C = heure du coucher, R = heure du réveil.</p>
             <Link to="/analyses#sommeil" onClick={() => setInfos(false)} className="inline-block text-brand">Voir l'évolution dans Analyses →</Link>
           </div>

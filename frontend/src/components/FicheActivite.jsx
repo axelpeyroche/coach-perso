@@ -420,7 +420,7 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
               <p className="text-[28px]">📈</p>
               <p className="text-[15px] font-semibold">Pas de courbes pour cette séance</p>
               <p className="text-[13px] text-label-2">
-                Elles viennent d'Intervals.icu (séances de l'Apple Watch) ou d'un tracé GPS importé.
+                Elles viennent d'Intervals.icu (séances de ta montre) ou d'un tracé GPS importé.
               </p>
             </div>
           )}

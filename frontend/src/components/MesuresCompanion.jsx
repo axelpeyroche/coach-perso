@@ -7,8 +7,10 @@ import Aide from "./Aide";
 import { useMesures } from "./Forme";
 import { EVEIL, heure, hm } from "./SommeilNuit";
 import { fmtDate, nombre } from "../carnet";
+import { useMontre } from "../montre";
 
-// Données ajoutées par Intervals Companion : coucher et réveil, récupération FC 1 min, asymétrie de marche
+// Données venues de champs personnalisés d'Intervals.icu (Intervals Companion pour l'Apple Watch, ou la marque de la montre) :
+// coucher et réveil, récupération FC 1 min, asymétrie de marche
 const INDIGO = "rgb(var(--indigo))";
 const ORANGE = "rgb(var(--orange))";
 const ROSE = "rgb(var(--pink))";
@@ -41,6 +43,7 @@ const Vide = ({ children }) => <p className="text-[15px] text-label-2">{children
 export function RegulariteSommeil() {
   const { data } = useMesures();
   const [choix, setChoix] = useState(null);
+  const mt = useMontre();
   if (!data) return null;
   const val = (t) => Object.fromEntries((data[t]?.points ?? []).map((p) => [p.jour, p.valeur]));
   const C = val("coucher"), R = val("lever"), E = val(EVEIL.cle);
@@ -51,7 +54,8 @@ export function RegulariteSommeil() {
     return (
       <Card>
         <Entete titre="Régularité du sommeil" couleur={INDIGO} />
-        <Vide>Les heures de coucher et de réveil arrivent par Intervals Companion (champs « SleepStartLocal » et « SleepEndLocal ») : il faut au moins deux nuits.</Vide>
+        <Vide>{mt.apple ? "Les heures de coucher et de réveil arrivent par Intervals Companion (champs « SleepStartLocal » et « SleepEndLocal ») : il faut au moins deux nuits."
+          : "Les heures de coucher et de réveil arrivent par des champs personnalisés d'Intervals.icu (SleepStartLocal/SleepEndLocal ou BedtimeStart/BedtimeEnd), que toutes les marques ne remplissent pas : il faut au moins deux nuits."}</Vide>
       </Card>
     );
   }
@@ -140,6 +144,7 @@ function Chiffre({ valeur, unite, sous }) {
 export function RecupFc() {
   const { data } = useMesures();
   const m = data?.recup_fc;
+  const mt = useMontre();
   if (!data) return null;
   const pts = (m?.points ?? []).filter((p) => p.jour >= depuis(90));
   const d = m?.moy_7j != null && m?.moy_28j != null ? m.moy_7j - m.moy_28j : null;
@@ -158,7 +163,8 @@ export function RecupFc() {
             sous={[m.moy_28j != null && `28 j : ${nombre(m.moy_28j, 0)} bpm`, d != null && `7 j : ${d > 0 ? "+" : ""}${nombre(d, 0)}`].filter(Boolean).join(" · ")} />
           <Courbe valeurs={pts.map((p) => p.valeur)} couleur={ROSE} />
         </>
-      ) : <Vide>Elle arrive après une séance enregistrée avec la montre : Companion mesure la baisse de la FC dans la minute qui suit l'arrêt.</Vide>}
+      ) : <Vide>{mt.apple ? "Elle arrive après une séance enregistrée avec la montre : Companion mesure la baisse de la FC dans la minute qui suit l'arrêt."
+        : "Elle arrive par le champ personnalisé « HRRecoveryOneMin » d'Intervals.icu, rempli par Intervals Companion (Apple Watch) ; les autres marques ne l'envoient pas pour l'instant."}</Vide>}
       <p className="text-[12px] text-label-2 mt-3">Battements perdus dans la minute qui suit l'arrêt de l'effort. Plus c'est élevé, mieux le cœur récupère :
         une baisse durable de cette valeur peut signaler de la fatigue. Moins de 12 bpm est considéré comme faible.</p>
     </Card>
@@ -174,6 +180,7 @@ const recentsAuDessus = (m) => {
 export function AsymetrieMarche() {
   const { data } = useMesures();
   const m = data?.asymetrie_marche;
+  const mt = useMontre();
   if (!data) return null;
   const pts = (m?.points ?? []).filter((p) => p.jour >= depuis(90)).map((p) => ({ ...p, label: court(p.jour) }));
   const alerte = recentsAuDessus(m);
@@ -202,7 +209,8 @@ export function AsymetrieMarche() {
             </ResponsiveContainer>
           )}
         </>
-      ) : <Vide>Active « Walking asymmetry » dans Intervals Companion : elle est mesurée par l'iPhone pendant la marche.</Vide>}
+      ) : <Vide>{mt.apple || !mt.montre ? "Active « Walking asymmetry » dans Intervals Companion : elle est mesurée par l'iPhone pendant la marche."
+        : "Elle est mesurée par l'iPhone pendant la marche et envoyée par Intervals Companion : sans iPhone, elle n'arrive pas."}</Vide>}
       <p className="text-[12px] text-label-2 mt-3">Écart de durée entre les pas gauche et droit, mesuré par l'iPhone en marchant. Sous {SEUIL_ASYM} % c'est habituel ;
         plusieurs jours au-dessus peuvent trahir une douleur ou une blessure qui fait boiter, même légèrement.</p>
     </Card>
