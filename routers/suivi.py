@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 import bilan_service as bs
+import horloge_matin
 import periodes_service as pe
 import suivi_service as sv
 from database import obtenir_session
@@ -134,6 +135,7 @@ def changer_heure(payload: HeureSchema, current_user: Utilisateur = Depends(get_
         raise HTTPException(422, "Heure non proposée (de 05:30 à 11:30, par demi-heure)")
     current_user.notif_matin_heure = payload.heure
     db.commit()
+    horloge_matin.oublier()  # l'horloge du serveur relit l'heure à son prochain passage
     return {"heure": payload.heure}
 
 

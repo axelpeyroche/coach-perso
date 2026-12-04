@@ -14,7 +14,8 @@ RUN npx vite build
 FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    DOSSIER_INTERFACE=/app/interface
+    DOSSIER_INTERFACE=/app/interface \
+    HORLOGE_MATIN=1
 WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

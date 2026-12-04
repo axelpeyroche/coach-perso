@@ -1,5 +1,8 @@
 # Synchro Intervals.icu chaque matin, même si le carnet n'est pas ouvert, puis notifications
 # du jour (forme du matin + séance conseillée, alerte VFC, records battus).
+# SECOURS seulement : depuis décembre 2026, le serveur tient l'heure lui-même (horloge_matin.py) et envoie
+# à l'heure choisie dans le Profil. GitHub n'exécute plus qu'une petite partie des passages planifiés
+# (souvent un seul par jour, à une heure imprévisible) : ce passage rattrape si le serveur était arrêté.
 # Le jeton est celui de l'administrateur : le serveur enchaîne ensuite, en arrière-plan, la même
 # synchro pour chaque compte invité relié à Intervals.icu (aucun réglage à faire de leur côté).
 # Secret à créer dans GitHub (Settings → Secrets and variables → Actions) :
@@ -10,8 +13,8 @@ on:
   schedule:
     # Deux fois par heure, à h20 et h50, de 03:20 à 10:50 UTC (4 h 20 → 12 h 50 à Paris selon la saison) :
     # le serveur envoie la notification une seule fois, au premier passage après l'heure choisie dans le
-    # profil (Profil → Notifications → Heure d'envoi, à 10 min près). GitHub peut retarder ou sauter un
-    # passage : le suivant rattrape.
+    # profil (Profil → Notifications → Heure d'envoi, à 10 min près), et rien si l'horloge du serveur
+    # l'a déjà envoyée. GitHub peut retarder ou sauter un passage : le suivant rattrape.
     - cron: "20,50 3-10 * * *"
   workflow_dispatch:        # bouton « Run workflow » pour tester : notification envoyée tout de suite
 

@@ -8,6 +8,7 @@ La création des tables est faite par `startup.py` avant le lancement d'uvicorn.
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 import html
@@ -23,16 +24,26 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 import jwt
 
 import formulation
+import horloge_matin
 from deps import ALGORITHM, SECRET_KEY
 
 logger = logging.getLogger(__name__)
 
 from routers import admin, auth, carnet, coaching, corps, intervals, itineraires, materiel, plan, qualite, suivi, utilisateur
 
+
+@asynccontextmanager
+async def _cycle_de_vie(_app: FastAPI):
+    horloge_matin.demarrer()  # sans effet hors hébergement (variable HORLOGE_MATIN, voir Dockerfile)
+    yield
+    horloge_matin.arreter()
+
+
 app = FastAPI(
     title="Mon Carnet — API",
     description="API du carnet de suivi multi-sport (séances, imports, objectifs, statistiques).",
     version="2.0.0",
+    lifespan=_cycle_de_vie,
 )
 
 # Hébergement tout-en-un (Northflank) : l'API sert aussi l'interface construite (frontend/dist),

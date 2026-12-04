@@ -3,7 +3,9 @@ Connexion à Intervals.icu (séances de l'Apple Watch avec tracé GPS et dénive
 
 La clé API personnelle est saisie dans la page Sources ; elle n'est jamais renvoyée au navigateur.
 La synchro se lance d'elle-même à l'ouverture de l'app (au plus une fois par quart d'heure),
-chaque matin via GitHub Actions (suivie des notifications du jour) (route /api/intervals/synchro-nuit, token d'import), ou à la demande.
+chaque matin à l'heure choisie dans le profil, suivie des notifications du jour (horloge du serveur,
+horloge_matin.py ; GitHub Actions en secours par la route /api/intervals/synchro-nuit, token d'import),
+ou à la demande.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import diagnostic_service as diag
+import horloge_matin
 import intervals_service as iv
 import suivi_service as sv
 from database import SessionLocal, obtenir_session
@@ -60,6 +63,7 @@ def connecter(payload: ConnexionIntervalsSchema, db: Session = Depends(obtenir_s
     current_user.intervals_athlete_id = info["id"]
     current_user.intervals_derniere_synchro = None  # la première synchro remonte 60 jours
     db.commit()
+    horloge_matin.oublier()  # l'horloge du serveur relit les comptes reliés
     return {**_statut(current_user), "nom": info["nom"]}
 
 
@@ -69,6 +73,7 @@ def deconnecter(db: Session = Depends(obtenir_session), current_user: Utilisateu
     current_user.intervals_athlete_id = None
     current_user.intervals_derniere_synchro = None
     db.commit()
+    horloge_matin.oublier()
     return _statut(current_user)
 
 
@@ -176,10 +181,15 @@ def synchro_nuit(taches: BackgroundTasks,
     return passage_matin(db, user, notifier)
 
 
-def passage_matin(db: Session, user: Utilisateur, notifier: bool = False) -> dict:
-    """Synchro du matin d'un compte : séances, sauvegarde hebdomadaire, notifications du jour."""
+_verrou_notif = threading.Lock()  # l'horloge du serveur et la tâche GitHub peuvent passer en même temps
+
+
+def passage_matin(db: Session, user: Utilisateur, notifier: bool = False, force: Optional[bool] = None) -> dict:
+    """Synchro du matin d'un compte : séances, sauvegarde hebdomadaire, notifications du jour.
+    `force` : synchro même si la précédente a moins d'un quart d'heure (par défaut, tant que la
+    notification du jour n'est pas partie)."""
     deja = user.notif_matin_le == sv.aujourdhui(user)
-    res = _synchroniser(db, user, not deja)  # après la notification du jour : synchro limitée (1 / 15 min)
+    res = _synchroniser(db, user, not deja if force is None else force)
     # Sauvegarde hebdomadaire du compte : faite ici, au premier passage une fois les 7 jours écoulés
     try:
         import sauvegarde_service
@@ -189,19 +199,25 @@ def passage_matin(db: Session, user: Utilisateur, notifier: bool = False) -> dic
     except Exception:
         db.rollback()
         _log.exception("Sauvegarde hebdomadaire en échec")
-    # Synchro du matin (tâche toutes les 30 min) : forme du jour, alerte VFC et records battus,
-    # envoyés une seule fois par jour, à partir de l'heure choisie dans le profil
-    if not notifier and not sv.notif_matin_due(user):
-        res["notifications"] = {"deja_envoyee": True} if deja else {"prevue_a": sv.heure_notif(user)}
-        return res
-    try:
-        res["notifications"] = sv.notifications_matin(db, user)
-        user.notif_matin_le = sv.aujourdhui(user)
-        db.commit()
-    except Exception:
-        db.rollback()
-        _log.exception("Notifications du matin en échec")
-        res["notifications"] = {"erreur": True}
+    # Forme du jour, alerte VFC et records battus : envoyés une seule fois par jour, à partir de l'heure
+    # choisie dans le profil. Sous verrou, en relisant le compte : un seul des passages simultanés envoie.
+    with _verrou_notif:
+        db.refresh(user)
+        deja = user.notif_matin_le == sv.aujourdhui(user)
+        if not notifier and not sv.notif_matin_due(user):
+            res["notifications"] = {"deja_envoyee": True} if deja else {"prevue_a": sv.heure_notif(user)}
+            return res
+        if not notifier and sv.mesures_du_matin_attendues(db, user):
+            res["notifications"] = {"attente_mesures": True}  # la montre n'a pas encore envoyé la nuit
+            return res
+        try:
+            res["notifications"] = sv.notifications_matin(db, user)
+            user.notif_matin_le = sv.aujourdhui(user)
+            db.commit()
+        except Exception:
+            db.rollback()
+            _log.exception("Notifications du matin en échec")
+            res["notifications"] = {"erreur": True}
     return res
 
 

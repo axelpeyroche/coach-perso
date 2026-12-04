@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 import analyses_service as an
 import carnet_service as cs
 import corps_service as co
-from models import Activite, PoidsUtilisateur, PushSubscription, SeancePrevue, Utilisateur
+from models import Activite, MesureSante, PoidsUtilisateur, PushSubscription, SeancePrevue, Utilisateur
 
 _log = logging.getLogger(__name__)
 
@@ -41,12 +41,16 @@ def push_configure() -> bool:
     return _PUSH_DISPO and bool(VAPID_PUBLIQUE and _VAPID_PRIVEE)
 
 
-def _maintenant(user: Utilisateur) -> datetime:
+def maintenant_dans(fuseau: Optional[str]) -> datetime:
     try:
-        tz = ZoneInfo(user.fuseau_horaire or "Europe/Paris")
+        tz = ZoneInfo(fuseau or "Europe/Paris")
     except Exception:
         tz = ZoneInfo("Europe/Paris")
     return datetime.now(tz)
+
+
+def _maintenant(user: Utilisateur) -> datetime:
+    return maintenant_dans(user.fuseau_horaire)
 
 
 def aujourdhui(user: Utilisateur) -> date:
@@ -61,14 +65,39 @@ def heure_notif(user: Utilisateur) -> str:
     return user.notif_matin_heure if user.notif_matin_heure in HEURES_MATIN else HEURE_MATIN_DEFAUT
 
 
+def _minutes(heure: str) -> int:
+    h, m = map(int, heure.split(":"))
+    return h * 60 + m
+
+
+def matin_du(heure: str, envoyee_le: Optional[date], now: datetime, avance_min: int = 10) -> bool:
+    """Pas encore envoyée ce jour-là et heure choisie atteinte, à `avance_min` près."""
+    return envoyee_le != now.date() and now.hour * 60 + now.minute >= _minutes(heure) - avance_min
+
+
 def notif_matin_due(user: Utilisateur) -> bool:
-    """Pas encore envoyée aujourd'hui et heure choisie atteinte (à 10 min près : la tâche
-    GitHub passe une fois par heure à h20, avec parfois du retard)."""
-    now = _maintenant(user)
-    if user.notif_matin_le == now.date():
+    """Pas encore envoyée aujourd'hui et heure choisie atteinte (à 10 min près : la tâche de secours
+    GitHub passe à h20 et h50). L'horloge du serveur, elle, attend l'heure exacte (horloge_matin.py)."""
+    return matin_du(heure_notif(user), user.notif_matin_le, _maintenant(user))
+
+
+# Les mesures de la nuit arrivent quand la montre se synchronise, au réveil. Si elles manquent encore à
+# l'heure choisie alors qu'elles étaient là la veille, l'envoi patiente (au plus ATTENTE_MESURES_MIN) :
+# la « Forme du matin » parle ainsi de ce matin, pas de la veille.
+ATTENTE_MESURES_MIN = 120
+
+
+def mesures_du_matin_attendues(db: Session, user: Utilisateur, now: Optional[datetime] = None) -> bool:
+    now = now or _maintenant(user)
+    if now.hour * 60 + now.minute >= _minutes(heure_notif(user)) + ATTENTE_MESURES_MIN:
         return False
-    h, m = map(int, heure_notif(user).split(":"))
-    return now.hour * 60 + now.minute >= h * 60 + m - 10
+    hier = now.date() - timedelta(days=1)
+    recues = {(t, j) for t, j in db.query(MesureSante.type, MesureSante.jour).filter(
+        MesureSante.utilisateur_id == user.id, MesureSante.type.in_(("vfc", "fc_repos")), MesureSante.jour >= hier)}
+    for t in ("vfc", "fc_repos"):  # la VFC d'abord : c'est elle qui arrive au réveil
+        if (t, hier) in recues:
+            return (t, now.date()) not in recues
+    return False
 
 
 # ---------------------------------------------------------------------------
