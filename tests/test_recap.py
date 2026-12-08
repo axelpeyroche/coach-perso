@@ -1,4 +1,4 @@
-"""« Mon Carnet <année> » : ouverture le 10 décembre, annonce vue une fois, pages présentes selon les données,
+"""« Mon Carnet <année> » : ouverture le 1er décembre, annonce vue une fois, pages présentes selon les données,
 et chaque année ouverte reste consultable sans limite."""
 import json
 from datetime import date, datetime, timedelta
@@ -33,18 +33,19 @@ def _annee(db, user, annee=2026, nb=8):
 
 
 def test_annee_racontee():
-    assert rc.annee_du_recap(date(2026, 12, 9)) == 2025
-    assert rc.annee_du_recap(date(2026, 12, 10)) == 2026
+    assert rc.annee_du_recap(date(2026, 11, 30)) == 2025
+    assert rc.annee_du_recap(date(2026, 12, 1)) == 2026
+    assert rc.annee_du_recap(date(2026, 12, 8)) == 2026     # 2026 : ouvert dès la mise en ligne, le 8 décembre
     assert rc.annee_du_recap(date(2027, 6, 1)) == 2026
-    assert rc.annee_du_recap(date(2027, 12, 10)) == 2027
+    assert rc.annee_du_recap(date(2027, 12, 1)) == 2027
 
 
 def test_ouverture_le_10_decembre(db, user, monkeypatch):
     _annee(db, user)
-    _le(monkeypatch, date(2026, 12, 9))
+    _le(monkeypatch, date(2026, 11, 30))
     assert rc.etat(db, user) == {"annee": 2025, "disponible": False, "vu": False, "annees": []}
-    assert rc.recap(db, user) is None and rc.recap(db, user, 2026) is None     # pas avant son 10 décembre
-    _le(monkeypatch, date(2026, 12, 10))
+    assert rc.recap(db, user) is None and rc.recap(db, user, 2026) is None     # pas avant son 1er décembre
+    _le(monkeypatch, date(2026, 12, 1))
     assert rc.etat(db, user) == {"annee": 2026, "disponible": True, "vu": False, "annees": [2026]}
     assert rc.recap(db, user)["annee"] == 2026
 
@@ -52,10 +53,10 @@ def test_ouverture_le_10_decembre(db, user, monkeypatch):
 def test_un_recap_ouvert_le_reste(db, user, monkeypatch):
     _annee(db, user)
     # L'année suivante, avant puis après l'ouverture du récap d'après (qui n'a rien à raconter ici)
-    for jour in (date(2027, 6, 1), date(2027, 12, 9)):
+    for jour in (date(2027, 6, 1), date(2027, 11, 30)):
         _le(monkeypatch, jour)
         assert rc.etat(db, user) == {"annee": 2026, "disponible": True, "vu": False, "annees": [2026]}
-    _le(monkeypatch, date(2027, 12, 10))
+    _le(monkeypatch, date(2027, 12, 1))
     assert rc.etat(db, user) == {"annee": 2027, "disponible": False, "vu": False, "annees": [2026]}
     assert rc.recap(db, user) is None                       # rien pour 2027…
     assert rc.recap(db, user, 2026)["totaux"]["nb"] == 8    # … mais 2026 se relit toujours
@@ -72,13 +73,13 @@ def test_plusieurs_annees_cote_a_cote(db, user, monkeypatch):
     _annee(db, user, annee=2027, nb=12)
     _annee(db, user, annee=2028, nb=rc.SEANCES_MIN - 1)      # trop peu de séances
     _annee(db, user, annee=2029, nb=6)
-    _le(monkeypatch, date(2027, 12, 9))
+    _le(monkeypatch, date(2027, 11, 30))
     assert rc.etat(db, user)["annees"] == [2026]             # 2027 pas encore ouverte
     assert rc.recap(db, user, 2027) is None
-    _le(monkeypatch, date(2027, 12, 10))
+    _le(monkeypatch, date(2027, 12, 1))
     assert rc.etat(db, user) == {"annee": 2027, "disponible": True, "vu": False, "annees": [2027, 2026]}
     r27, r26 = rc.recap(db, user), rc.recap(db, user, 2026)
-    assert (r27["annee"], r27["totaux"]["nb"], r27["en_cours"], r27["au"]) == (2027, 12, True, "2027-12-10")
+    assert (r27["annee"], r27["totaux"]["nb"], r27["en_cours"], r27["au"]) == (2027, 12, True, "2027-12-01")
     assert (r26["annee"], r26["totaux"]["nb"], r26["en_cours"], r26["au"]) == (2026, 8, False, "2026-12-31")
     assert r26["annees"] == r27["annees"] == [2027, 2026]
     _le(monkeypatch, date(2030, 1, 5))
@@ -159,7 +160,7 @@ def test_pas_de_recap_avant_la_fonction_ni_sans_seances(db, user, monkeypatch):
 
 def test_forcage_reserve_aux_essais(db, user, monkeypatch):
     _annee(db, user)
-    _le(monkeypatch, date(2026, 12, 8))
+    _le(monkeypatch, date(2026, 11, 20))
     monkeypatch.setenv("RECAP_OUVERT", "1")
     assert rc.etat(db, user) == {"annee": 2026, "disponible": True, "vu": False, "annees": [2026]}
 
@@ -272,11 +273,11 @@ def test_routes(db, user, monkeypatch):
     entetes = {"Authorization": f"Bearer {deps._create_token(user)}"}
     with TestClient(app) as client:
         assert client.get("/api/recap/etat").status_code == 401
-        _le(monkeypatch, date(2026, 12, 9))
+        _le(monkeypatch, date(2026, 11, 30))
         assert client.get("/api/recap/etat", headers=entetes).json()["disponible"] is False
         assert client.get("/api/recap", headers=entetes).status_code == 404
         assert client.post("/api/recap/vu", headers=entetes).json()["vu"] is False   # rien à marquer avant l'ouverture
-        _le(monkeypatch, date(2026, 12, 10))
+        _le(monkeypatch, date(2026, 12, 1))
         assert client.get("/api/recap/etat", headers=entetes).json() == \
             {"annee": 2026, "disponible": True, "vu": False, "annees": [2026]}
         assert client.get("/api/recap", headers=entetes).json()["totaux"]["nb"] == 8
@@ -297,7 +298,7 @@ def test_routes_par_annee(db, user, monkeypatch):
     entetes = {"Authorization": f"Bearer {deps._create_token(user)}"}
     with TestClient(app) as client:
         assert client.get("/api/recap?annee=2026").status_code == 401
-        _le(monkeypatch, date(2027, 12, 9))
+        _le(monkeypatch, date(2027, 11, 30))
         assert client.get("/api/recap/etat", headers=entetes).json()["annees"] == [2026]
         assert client.get("/api/recap?annee=2027", headers=entetes).status_code == 404    # pas encore ouverte
         assert client.post("/api/recap/vu?annee=2027", headers=entetes).json()["vu"] is False

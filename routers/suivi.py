@@ -47,7 +47,7 @@ def etat_recap(current_user: Utilisateur = Depends(get_current_user), db: Sessio
     return rc.etat(db, current_user)
 
 
-@router.get("/api/recap", summary="Récap d'une année en stories (ouvert le 10 décembre, consultable ensuite sans limite)")
+@router.get("/api/recap", summary="Récap d'une année en stories (ouvert le 1er décembre, consultable ensuite sans limite)")
 def recap(annee: Optional[int] = Query(None, ge=2000, le=2200),
           current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
     limiter(f"recap:{current_user.id}", 20, 60)

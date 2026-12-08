@@ -301,7 +301,7 @@ export const urlApiAbsolue = () => {
 export const getFormeJour = () => api.get("/forme/jour").then((r) => r.data);
 export const getRecords = () => api.get("/records").then((r) => r.data);
 export const getBilan = (annee) => api.get("/bilan", { params: { annee }, timeout: 90000 }).then((r) => r.data);
-// Récap de l'année (« Mon Carnet 2026 ») : ouvert le 10 décembre, puis à volonté depuis le Profil
+// Récap de l'année (« Mon Carnet 2026 ») : ouvert le 1er décembre, puis à volonté depuis le Profil
 export const getEtatRecap = () => api.get("/recap/etat").then((r) => r.data);
 export const getRecap = (annee) => api.get("/recap", { params: { annee }, timeout: 90000 }).then((r) => r.data);
 export const marquerRecapVu = (annee) => api.post("/recap/vu", null, { params: { annee } }).then((r) => r.data);

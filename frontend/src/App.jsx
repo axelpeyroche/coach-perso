@@ -361,7 +361,7 @@ const memoire = (boite, cle, valeur) => {
   return null;
 };
 
-// Récap de l'année : annonce à l'ouverture de l'application dès qu'il est disponible (à partir du 10 décembre),
+// Récap de l'année : annonce à l'ouverture de l'application dès qu'il est disponible (à partir du 1er décembre),
 // lecteur en plein écran, puis rappel qu'il reste accessible depuis le Profil.
 // Chaque année garde son récap, sans limite de temps : l'annonce ne propose que le dernier, le Profil les liste tous
 // et ouvre celui qu'on choisit par l'évènement « carnet:recap » (année dans « detail »), émis dans le clic :

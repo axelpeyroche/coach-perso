@@ -1,7 +1,7 @@
 """
 « Mon Carnet <année> » : le récap de l'année, raconté en stories.
 
-Celui de l'année s'ouvre le 10 décembre. Une fois ouvert, il reste consultable sans limite de temps :
+Celui de l'année s'ouvre le 1er décembre. Une fois ouvert, il reste consultable sans limite de temps :
 chaque année garde le sien, pour pouvoir les comparer d'une année à l'autre. Seule l'annonce à
 l'ouverture de l'application concerne le dernier en date.
 Chaque page n'est renvoyée que si les données existent : sans renfo pas de page Renfo ni Muscles,
@@ -27,7 +27,7 @@ import carnet_service as cs
 import suivi_service as sv
 from models import Activite, MesureSante, Objectif, SeancePrevue, TraceGPS, Utilisateur
 
-OUVERTURE = (12, 10)      # mois, jour : le récap de l'année s'ouvre le 10 décembre
+OUVERTURE = (12, 1)       # mois, jour : le récap de l'année s'ouvre le 1er décembre
 PREMIERE_ANNEE = 2026     # pas de récap pour les années d'avant la fonction
 SEANCES_MIN = 5           # en dessous, il n'y a rien à raconter
 EVEREST_M = 8849
@@ -53,7 +53,7 @@ def _force() -> bool:
 
 
 def annee_du_recap(auj: date) -> int:
-    """Dernière année racontée à cette date : l'année en cours dès le 10 décembre, la précédente avant."""
+    """Dernière année racontée à cette date : l'année en cours dès le 1er décembre, la précédente avant."""
     return auj.year if (auj.month, auj.day) >= OUVERTURE or _force() else auj.year - 1
 
 
@@ -72,7 +72,7 @@ def marquer_vu(user: Utilisateur, annee: int) -> None:
 
 
 def annees_disponibles(db: Session, user: Utilisateur) -> list[int]:
-    """Années qui ont leur récap, la plus récente d'abord : ouvertes (depuis leur 10 décembre) et assez
+    """Années qui ont leur récap, la plus récente d'abord : ouvertes (depuis leur 1er décembre) et assez
     remplies pour être racontées. Une année ouverte le reste : rien ne la referme."""
     derniere = annee_du_recap(sv.aujourdhui(user))
     if derniere < PREMIERE_ANNEE:
