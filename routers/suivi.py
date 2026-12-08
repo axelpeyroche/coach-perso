@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 import bilan_service as bs
 import horloge_matin
 import periodes_service as pe
+import recap_service as rc
 import suivi_service as sv
 from database import obtenir_session
 from deps import get_current_user, limiter
@@ -39,6 +40,30 @@ def bilan(annee: Optional[int] = Query(None, ge=2000, le=2100),
     res = bs.bilan(db, current_user, annee or sv.aujourdhui(current_user).year)
     db.commit()  # meilleurs efforts mémorisés
     return res
+
+
+@router.get("/api/recap/etat", summary="Récap de l'année : y en a-t-il un à proposer, a-t-il déjà été ouvert ?")
+def etat_recap(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+    return rc.etat(db, current_user)
+
+
+@router.get("/api/recap", summary="Récap de l'année en stories (disponible à partir du 10 décembre)")
+def recap(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+    limiter(f"recap:{current_user.id}", 20, 60)
+    res = rc.recap(db, current_user)
+    if res is None:
+        raise HTTPException(status_code=404, detail="Le récap de l'année n'est pas encore disponible.")
+    db.commit()  # meilleurs efforts mémorisés
+    return res
+
+
+@router.post("/api/recap/vu", summary="Récap de l'année ouvert : l'annonce ne sera plus proposée")
+def recap_vu(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+    e = rc.etat(db, current_user)
+    if e["disponible"]:
+        rc.marquer_vu(current_user, e["annee"])
+        db.commit()
+    return {**e, "vu": e["disponible"] or e["vu"]}
 
 
 @router.get("/api/bilan/periode", summary="Bilan d'une semaine ou d'un mois, comparé aux périodes précédentes")

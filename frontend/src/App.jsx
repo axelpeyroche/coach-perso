@@ -2,8 +2,10 @@ import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "re
 import { Routes, Route, NavLink, Link, Navigate, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "./AuthContext";
-import { useQueryClient } from "@tanstack/react-query";
-import { synchroIntervals, fileHorsLigne, rejouerFile } from "./api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { synchroIntervals, fileHorsLigne, rejouerFile, getEtatRecap, marquerRecapVu } from "./api";
+import { creerMusique } from "./musiqueRecap";
+import ConfirmDialog from "./components/ConfirmDialog";
 import Auth from "./pages/Auth";
 import { ONGLETS, ongletDe, estPoussee } from "./navigation";
 import { Squelettes } from "./components/ui";
@@ -28,6 +30,7 @@ const Alertes = lazy(() => import("./pages/Alertes"));
 const SanteCarnet = lazy(() => import("./pages/SanteCarnet"));
 const PreparationCourse = lazy(() => import("./pages/PreparationCourse"));
 const MonIA = lazy(() => import("./pages/MonIA"));
+const RecapStories = lazy(() => import("./components/RecapStories"));
 const Confidentialite = lazy(() => import("./pages/Confidentialite"));
 
 // ── SVG Icons ──────────────────────────────────────────────────────────────
@@ -349,6 +352,87 @@ function MemoireDefilement() {
   return null;
 }
 
+// Stockage du navigateur parfois refusé (navigation privée) : on s'en passe sans erreur
+const memoire = (boite, cle, valeur) => {
+  try {
+    if (valeur === undefined) return boite.getItem(cle);
+    boite.setItem(cle, valeur);
+  } catch { /* stockage indisponible */ }
+  return null;
+};
+
+// Récap de l'année : annonce à l'ouverture de l'application dès qu'il est disponible (à partir du 10 décembre),
+// lecteur en plein écran, puis rappel qu'il reste accessible depuis le Profil.
+// Le Profil l'ouvre par l'évènement « carnet:recap », émis dans le clic : la musique doit démarrer dans un geste.
+function RecapAnnee() {
+  const qc = useQueryClient();
+  const { data: etat } = useQuery({ queryKey: ["recap-etat"], queryFn: getEtatRecap, staleTime: 3_600_000, retry: 1 });
+  const [origine, setOrigine] = useState(null);   // null (fermé) | "annonce" | "profil"
+  const [plusTard, setPlusTard] = useState(() => memoire(window.sessionStorage, "recap-plus-tard") === "1");
+  const [rappel, setRappel] = useState(false);
+  const musique = useRef(null);
+  const nom = `Mon Carnet ${etat?.annee ?? ""}`.trim();
+
+  const ouvrir = (depuis) => {
+    if (!etat?.disponible) return;
+    if (!musique.current) musique.current = creerMusique();
+    if (memoire(window.localStorage, "recap-son") !== "0") musique.current.jouer();
+    setRappel(false);
+    setOrigine(depuis);
+    if (!etat.vu) {
+      qc.setQueryData(["recap-etat"], (e) => (e ? { ...e, vu: true } : e));
+      marquerRecapVu().catch(() => {});
+    }
+  };
+  const fermer = () => {
+    musique.current?.fermer();
+    if (origine === "annonce") setRappel(true);
+    setOrigine(null);
+  };
+  const remettre = () => { memoire(window.sessionStorage, "recap-plus-tard", "1"); setPlusTard(true); };
+
+  const ouvrirRef = useRef(ouvrir);
+  ouvrirRef.current = ouvrir;
+  useEffect(() => {
+    const demande = () => ouvrirRef.current("profil");
+    window.addEventListener("carnet:recap", demande);
+    return () => {
+      window.removeEventListener("carnet:recap", demande);
+      musique.current?.fermer();
+    };
+  }, []);
+  useEffect(() => {
+    if (!rappel) return undefined;
+    const t = setTimeout(() => setRappel(false), 8_000);
+    return () => clearTimeout(t);
+  }, [rappel]);
+
+  if (!etat?.disponible) return null;
+  return (
+    <>
+      <ConfirmDialog
+        open={!origine && !etat.vu && !plusTard}
+        title={`${nom} est disponible`}
+        message="Ton année en quelques pages, avec une musique de fond à couper quand tu veux."
+        confirmLabel="Ouvrir" cancelLabel="Plus tard"
+        onConfirm={() => ouvrir("annonce")} onCancel={remettre}
+      />
+      {origine && (
+        <Suspense fallback={null}>
+          <RecapStories annee={etat.annee} musique={musique.current} onFermer={fermer} />
+        </Suspense>
+      )}
+      {rappel && !origine && (
+        <div role="status" className="bandeau-hors-ligne no-print">
+          <span className="glass rounded-2xl px-4 py-2 text-[13px] leading-snug font-medium text-center max-w-full">
+            {nom} reste disponible à tout moment dans ton Profil
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
 function RequireAuth({ children }) {
   const { token, loading } = useAuth();
   const location = useLocation();
@@ -567,6 +651,7 @@ export default function App() {
             <ServiceWorker />
             <HorsLigne />
             <TirerPourSynchroniser />
+            <RecapAnnee />
             <button type="button" className="lien-evitement btn-primaire"
               onClick={() => document.getElementById("contenu")?.focus()}>Aller au contenu</button>
             <div className="min-h-screen flex" style={{ overflowX: "clip" }}>

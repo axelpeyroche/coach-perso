@@ -1,5 +1,5 @@
-// Image carrée à partager (1080 px) : un grand chiffre, trois tuiles et des barres.
-// Sert aux bilans de l'année, du mois et de la semaine.
+// Images à partager. Carrée (1080 px) : un grand chiffre, trois tuiles et des barres, pour les bilans de l'année,
+// du mois et de la semaine. Story (1080 × 1920) : le récap de l'année avec la carte des tracés.
 const police = (px, poids = 600) => `${poids} ${px}px -apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif`;
 
 function largeur(g, texte, font) {
@@ -74,6 +74,97 @@ export function dessinerCarte({ surtitre, valeur, unite, comp, tuiles = [], barr
   g.font = police(26, 500);
   g.textAlign = "right";
   g.fillText("Carnet", N - 80, N - 40);
+  return new Promise((ok) => c.toBlob(ok, "image/png"));
+}
+
+// Image au format story (1080 × 1920) du récap de l'année : la carte des tracés, trois chiffres, les heures par mois.
+// Le haut et le bas restent libres (boutons des réseaux). Toujours en clair, quel que soit le thème.
+// story = { titre, sousTitre, pastille, lignes: [[x, y, x, y…]…] dans un cadre STORY_CARTE, chiffres: [[valeur, libellé] × 3],
+//           titreBarres, barres: [{ v, label, fort }] }
+export const STORY_CARTE = { largeur: 960, hauteur: 690 };
+export function dessinerStory({ titre, sousTitre, pastille, lignes = [], chiffres = [], titreBarres, barres = [] }) {
+  const L = 1080, H = 1920, c = document.createElement("canvas");
+  c.width = L;
+  c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#F2F2F7";
+  g.fillRect(0, 0, L, H);
+
+  g.fillStyle = "#000";
+  g.font = police(88, 700);
+  g.fillText(titre, 60, 360);
+  if (sousTitre) {
+    g.fillStyle = "#6D6D72";
+    g.font = police(34, 500);
+    g.fillText(sousTitre, 62, 420);
+  }
+
+  // Les tracés : les passages répétés foncent le trait
+  const ox = 60, oy = 460;
+  g.save();
+  g.translate(ox, oy);
+  g.lineCap = g.lineJoin = "round";
+  g.strokeStyle = "rgba(0, 122, 255, 0.5)";
+  g.lineWidth = 3;
+  for (const l of lignes) {
+    g.beginPath();
+    g.moveTo(l[0], l[1]);
+    for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]);
+    g.stroke();
+  }
+  g.restore();
+  if (pastille) {
+    g.font = police(30, 600);
+    const w = g.measureText(pastille).width + 48;
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.roundRect(L - 60 - w, oy, w, 60, 30);
+    g.fill();
+    g.fillStyle = "#007AFF";
+    g.fillText(pastille, L - 60 - w + 24, oy + 41);
+  }
+
+  // Carte blanche : trois chiffres, puis les barres
+  const cy = oy + STORY_CARTE.hauteur + 40, ch = barres.length ? 460 : 210;
+  g.fillStyle = "#fff";
+  g.beginPath();
+  g.roundRect(60, cy, L - 120, ch, 48);
+  g.fill();
+  const col = (L - 120 - 80) / 3;
+  chiffres.slice(0, 3).forEach(([v, l], i) => {
+    const x = 100 + i * col;
+    g.fillStyle = "#007AFF";
+    // Un chiffre long (« 35 824 m ») rétrécit pour tenir dans sa colonne
+    const taille = Math.min(64, Math.floor(64 * (col - 40) / Math.max(col - 40, largeur(g, String(v), police(64, 700)))));
+    g.font = police(taille, 700);
+    g.fillText(String(v), x, cy + 108);
+    g.fillStyle = "#6D6D72";
+    g.font = police(28, 500);
+    g.fillText(l, x, cy + 154);
+  });
+  if (barres.length) {
+    if (titreBarres) {
+      g.fillStyle = "#6D6D72";
+      g.font = police(26, 500);
+      g.fillText(titreBarres, 100, cy + 232);
+    }
+    const max = Math.max(...barres.map((b) => b.v), 1), esp = 12;
+    const lb = (L - 200 - (barres.length - 1) * esp) / barres.length, base = cy + 400, haut = 140;
+    barres.forEach((b, i) => {
+      const h = Math.max(6, (b.v / max) * haut), x = 100 + i * (lb + esp);
+      g.fillStyle = b.fort ? "#007AFF" : "#A9D0FF";
+      g.beginPath();
+      g.roundRect(x, base - h, lb, h, 8);
+      g.fill();
+      if (b.label) {
+        g.fillStyle = "#8E8E93";
+        g.font = police(24, 600);
+        g.textAlign = "center";
+        g.fillText(b.label, x + lb / 2, base + 36);
+        g.textAlign = "left";
+      }
+    });
+  }
   return new Promise((ok) => c.toBlob(ok, "image/png"));
 }
 

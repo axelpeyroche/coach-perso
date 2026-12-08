@@ -178,12 +178,13 @@ function charger(nom) {
   return charges[nom];
 }
 
-// Masque des muscles choisis, aux bords adoucis, lu par le matériau
-function masque(M, muscles) {
+// Masque des muscles choisis, aux bords adoucis, lu par le matériau.
+// niveaux : { muscle: intensité de 0 à 1 } (1 partout quand on passe une simple liste)
+function masque(M, niveaux) {
   const actif = new Uint8Array(32), T = M.T, n = T * T;
-  for (const m of muscles) { const i = ZONES.indexOf(m); if (i >= 0) actif[i + 1] = 1; }
+  for (const [m, v] of Object.entries(niveaux)) { const i = ZONES.indexOf(m); if (i >= 0) actif[i + 1] = Math.round(255 * borne(v)); }
   let a = new Uint8Array(n), b = new Uint8Array(n);
-  for (let i = 0; i < n; i++) a[i] = actif[M.idZone[i]] ? 255 : 0;
+  for (let i = 0; i < n; i++) a[i] = actif[M.idZone[i]];
   for (let passe = 0; passe < 14; passe++) {
     for (let i = 1; i < n - 1; i++) b[i] = (a[i - 1] + 2 * a[i] + a[i + 1]) >> 2;
     for (let i = T; i < n - T; i++) a[i] = (b[i - T] + 2 * b[i] + b[i + T]) >> 2;
@@ -193,8 +194,11 @@ function masque(M, muscles) {
   return t;
 }
 
-// muscles : zones à colorer ; silhouette : « homme » ou « femme »
+// muscles : zones à colorer, en liste (toutes à pleine teinte) ou en { muscle: intensité de 0 à 1 } pour une teinte graduée ;
+// silhouette : « homme » ou « femme »
 export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542d) {
+  const gradue = typeof muscles?.[Symbol.iterator] !== "function";
+  const niveaux = gradue ? muscles ?? {} : Object.fromEntries([...muscles].map((m) => [m, 1]));
   const groupe = new Group(), lueur = { value: 0.25 }, paumes = {}, jetables = [];
   let M = null, os = null, attente = null, detruit = false;
 
@@ -211,21 +215,23 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
     geo.setIndex(new BufferAttribute(M.tri, 1));
     const relief = new Texture(M.relief);
     relief.flipY = false; relief.anisotropy = 4; relief.needsUpdate = true;
-    const zones = masque(M, muscles);
+    const zones = masque(M, niveaux);
     const mat = new MeshStandardMaterial({ color: 0xd9dade, roughness: 0.56, normalMap: relief, normalScale: new Vector2(1, 1) });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uCouleur = { value: new Color(couleur) };
       sh.uniforms.uLueur = lueur;
       sh.uniforms.uMasque = { value: zones };
+      sh.uniforms.uGradue = { value: gradue ? 1 : 0 };
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 oeil;\nvarying vec3 vOeil;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOeil = oeil;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vOeil;\nuniform sampler2D uMasque;\nuniform vec3 uCouleur;\nuniform float uLueur;\nfloat gMasque = 0.0;\nfloat gOeil = 0.0;\nfloat gCheveu = 0.0;")
+        .replace("#include <common>", "#include <common>\nvarying vec3 vOeil;\nuniform sampler2D uMasque;\nuniform float uGradue;\nuniform vec3 uCouleur;\nuniform float uLueur;\nfloat gMasque = 0.0;\nfloat gOeil = 0.0;\nfloat gCheveu = 0.0;")
         .replace("#include <color_fragment>", `#include <color_fragment>
           gCheveu = step(2.0, dot(vOeil, vOeil));
           gOeil = step(0.25, dot(vOeil, vOeil)) * (1.0 - gCheveu);
           float creux = texture2D(normalMap, vNormalMapUv).b;
-          gMasque = smoothstep(0.25, 0.75, texture2D(uMasque, vNormalMapUv).r) * (1.0 - 0.3 * smoothstep(0.1, 0.6, creux)) * (1.0 - gOeil) * (1.0 - gCheveu);
+          float zone = texture2D(uMasque, vNormalMapUv).r;
+          gMasque = mix(smoothstep(0.25, 0.75, zone), zone, uGradue) * (1.0 - 0.3 * smoothstep(0.1, 0.6, creux)) * (1.0 - gOeil) * (1.0 - gCheveu);
           vec3 peau = mix(diffuseColor.rgb, uCouleur, gMasque * 0.94) * (1.0 - 0.5 * creux);
           vec3 regard = normalize(vOeil + vec3(1e-5));
           vec3 globe = mix(vec3(0.9), vec3(0.3, 0.32, 0.36), smoothstep(0.895, 0.915, regard.x));

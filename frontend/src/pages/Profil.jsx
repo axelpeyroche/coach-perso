@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "../api";
-import { getZones, exporterDonnees, exporterCarnet, supprimerCompte, getPush, abonnerPush, desabonnerPush, testerPush, garderSeulPush, changerHeurePush, changerRappelPoids, putReglageNotif, getInvitations, creerInvitation, revoquerInvitation } from "../api";
+import { getEtatRecap, getZones, exporterDonnees, exporterCarnet, supprimerCompte, getPush, abonnerPush, desabonnerPush, testerPush, garderSeulPush, changerHeurePush, changerRappelPoids, putReglageNotif, getInvitations, creerInvitation, revoquerInvitation } from "../api";
 import { getErrorMessage } from "../utils/errors";
 import ConfirmDialog from "../components/ConfirmDialog";
 import Page from "../components/Page";
@@ -793,6 +793,7 @@ export default function Profil({ theme, setTheme }) {
   const [editPoids, setEditPoids] = useState(false);
   const [editVma, setEditVma] = useState(false);
   const { data: zonesJour } = useQuery({ queryKey: ["zones"], queryFn: getZones, staleTime: 5 * 60 * 1000 });
+  const { data: recap } = useQuery({ queryKey: ["recap-etat"], queryFn: getEtatRecap, staleTime: 3_600_000, retry: 1 });
   // Lien du rappel de pesée (/profil?poids=1) : ouvre directement la saisie
   const [params, setParams] = useSearchParams();
   useEffect(() => {
@@ -881,6 +882,14 @@ export default function Profil({ theme, setTheme }) {
             <span className="flex-1 text-[17px]">Santé du carnet</span>
             <Chevron />
           </Link>
+          {recap?.disponible && (
+            <button type="button" className="ligne w-full text-left" style={inset}
+              onClick={() => window.dispatchEvent(new Event("carnet:recap"))}>
+              <Picto couleur="#007AFF"><path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4z" /><path d="M9 9h6M9 13h4" /></Picto>
+              <span className="flex-1 text-[17px]">Mon Carnet {recap.annee}</span>
+              <Chevron />
+            </button>
+          )}
         </Groupe>
 
         <Apparence theme={theme} setTheme={setTheme} />

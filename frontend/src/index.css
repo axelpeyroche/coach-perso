@@ -560,6 +560,28 @@
 @keyframes descend { from { transform: var(--depart, translateY(0)); } to { transform: translateY(100%); } }
 @keyframes zoom { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: scale(1); } }
 @keyframes decompte { from { opacity: 0; transform: scale(1.4); } to { opacity: 1; transform: scale(1); } }
+
+/* ─── Récap de l'année (« Mon Carnet 2026 ») : page qui se tourne, tracés qui se dessinent ─── */
+@keyframes mc-t { from { transform: perspective(900px) rotateY(-55deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mc-d { to { stroke-dashoffset: 0; } }
+.recap-page { transform-origin: left center; animation: mc-t 0.5s cubic-bezier(0.2, 0.9, 0.3, 1); overscroll-behavior: contain; }
+.recap-trace {
+  fill: none; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: mc-d 2.2s ease-out forwards;
+}
+/* Teintes par paliers : calendrier (b), tracés du plus ancien au plus récent (t), muscles (i), phases de sommeil */
+.recap {
+  --mc-repos: #E5E5EA; --mc-futur: #F7F7FA; --mc-b1: #A9D0FF; --mc-b2: #4D9FFF; --mc-b3: #0052B4;
+  --mc-t1: #9CCBFF; --mc-t2: #4DA3FF; --mc-t3: #007AFF; --mc-t4: #0052B4;
+  --mc-i1: #D6D5F5; --mc-i2: #A9A8EC; --mc-i3: #5856D6; --mc-profond: #3634A3; --mc-leger: #B4B3F0;
+  --mc-vert: #248A3D; --mc-rouge: #C4271D; --mc-rose: #D70F3C;
+}
+.dark .recap {
+  --mc-repos: #2C2C2E; --mc-futur: #131315; --mc-b1: #0B3D7A; --mc-b2: #0A6CE0; --mc-b3: #8CC4FF;
+  --mc-t1: #0B3D7A; --mc-t2: #0A5BBF; --mc-t3: #0A84FF; --mc-t4: #8CC4FF;
+  --mc-i1: #2F2E63; --mc-i2: #4B49AE; --mc-i3: #7D7AFF; --mc-profond: #7D7AFF; --mc-leger: #3F3E7A;
+  --mc-vert: #30D158; --mc-rouge: #FF6961; --mc-rose: #FF6482;
+}
 @media (min-width: 768px) {
   @keyframes monte { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
   @keyframes descend { from { opacity: 1; } to { opacity: 0; transform: translateY(16px) scale(0.98); } }
