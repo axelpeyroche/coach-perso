@@ -363,38 +363,41 @@ const memoire = (boite, cle, valeur) => {
 
 // Récap de l'année : annonce à l'ouverture de l'application dès qu'il est disponible (à partir du 10 décembre),
 // lecteur en plein écran, puis rappel qu'il reste accessible depuis le Profil.
-// Le Profil l'ouvre par l'évènement « carnet:recap », émis dans le clic : la musique doit démarrer dans un geste.
+// Chaque année garde son récap, sans limite de temps : l'annonce ne propose que le dernier, le Profil les liste tous
+// et ouvre celui qu'on choisit par l'évènement « carnet:recap » (année dans « detail »), émis dans le clic :
+// la musique doit démarrer dans un geste.
 function RecapAnnee() {
   const qc = useQueryClient();
   const { data: etat } = useQuery({ queryKey: ["recap-etat"], queryFn: getEtatRecap, staleTime: 3_600_000, retry: 1 });
-  const [origine, setOrigine] = useState(null);   // null (fermé) | "annonce" | "profil"
+  const [ouvert, setOuvert] = useState(null);     // null (fermé) | { annee, depuis: "annonce" | "profil" }
   const [plusTard, setPlusTard] = useState(() => memoire(window.sessionStorage, "recap-plus-tard") === "1");
-  const [rappel, setRappel] = useState(false);
+  const [rappel, setRappel] = useState(null);     // année dont on rappelle qu'elle reste dans le Profil
   const musique = useRef(null);
-  const nom = `Mon Carnet ${etat?.annee ?? ""}`.trim();
+  const annees = etat?.annees ?? [];
 
-  const ouvrir = (depuis) => {
-    if (!etat?.disponible) return;
+  const ouvrir = (depuis, annee = etat?.annee) => {
+    if (!annees.includes(annee)) return;
     if (!musique.current) musique.current = creerMusique();
     if (memoire(window.localStorage, "recap-son") !== "0") musique.current.jouer();
-    setRappel(false);
-    setOrigine(depuis);
-    if (!etat.vu) {
+    setRappel(null);
+    setOuvert({ annee, depuis });
+    // Seul le dernier récap s'annonce : en relire un plus ancien ne fait pas taire l'annonce
+    if (annee === etat.annee && !etat.vu) {
       qc.setQueryData(["recap-etat"], (e) => (e ? { ...e, vu: true } : e));
-      marquerRecapVu().catch(() => {});
+      marquerRecapVu(annee).catch(() => {});
     }
   };
   const fermer = () => {
     musique.current?.fermer();
-    if (origine === "annonce") setRappel(true);
-    setOrigine(null);
+    if (ouvert?.depuis === "annonce") setRappel(ouvert.annee);
+    setOuvert(null);
   };
   const remettre = () => { memoire(window.sessionStorage, "recap-plus-tard", "1"); setPlusTard(true); };
 
   const ouvrirRef = useRef(ouvrir);
   ouvrirRef.current = ouvrir;
   useEffect(() => {
-    const demande = () => ouvrirRef.current("profil");
+    const demande = (e) => ouvrirRef.current("profil", e.detail?.annee);
     window.addEventListener("carnet:recap", demande);
     return () => {
       window.removeEventListener("carnet:recap", demande);
@@ -403,29 +406,29 @@ function RecapAnnee() {
   }, []);
   useEffect(() => {
     if (!rappel) return undefined;
-    const t = setTimeout(() => setRappel(false), 8_000);
+    const t = setTimeout(() => setRappel(null), 8_000);
     return () => clearTimeout(t);
   }, [rappel]);
 
-  if (!etat?.disponible) return null;
+  if (!annees.length) return null;
   return (
     <>
       <ConfirmDialog
-        open={!origine && !etat.vu && !plusTard}
-        title={`${nom} est disponible`}
+        open={!ouvert && etat.disponible && !etat.vu && !plusTard}
+        title={`Mon Carnet ${etat.annee} est disponible`}
         message="Ton année en quelques pages, avec une musique de fond à couper quand tu veux."
         confirmLabel="Ouvrir" cancelLabel="Plus tard"
         onConfirm={() => ouvrir("annonce")} onCancel={remettre}
       />
-      {origine && (
+      {ouvert && (
         <Suspense fallback={null}>
-          <RecapStories annee={etat.annee} musique={musique.current} onFermer={fermer} />
+          <RecapStories key={ouvert.annee} annee={ouvert.annee} musique={musique.current} onFermer={fermer} />
         </Suspense>
       )}
-      {rappel && !origine && (
+      {rappel && !ouvert && (
         <div role="status" className="bandeau-hors-ligne no-print">
           <span className="glass rounded-2xl px-4 py-2 text-[13px] leading-snug font-medium text-center max-w-full">
-            {nom} reste disponible à tout moment dans ton Profil
+            Mon Carnet {rappel} reste disponible à tout moment dans ton Profil
           </span>
         </div>
       )}

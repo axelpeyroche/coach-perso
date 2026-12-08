@@ -42,28 +42,32 @@ def bilan(annee: Optional[int] = Query(None, ge=2000, le=2100),
     return res
 
 
-@router.get("/api/recap/etat", summary="Récap de l'année : y en a-t-il un à proposer, a-t-il déjà été ouvert ?")
+@router.get("/api/recap/etat", summary="Récaps de l'année : le dernier a-t-il été ouvert, lesquels restent consultables ?")
 def etat_recap(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
     return rc.etat(db, current_user)
 
 
-@router.get("/api/recap", summary="Récap de l'année en stories (disponible à partir du 10 décembre)")
-def recap(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+@router.get("/api/recap", summary="Récap d'une année en stories (ouvert le 10 décembre, consultable ensuite sans limite)")
+def recap(annee: Optional[int] = Query(None, ge=2000, le=2200),
+          current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
     limiter(f"recap:{current_user.id}", 20, 60)
-    res = rc.recap(db, current_user)
+    res = rc.recap(db, current_user, annee)
     if res is None:
-        raise HTTPException(status_code=404, detail="Le récap de l'année n'est pas encore disponible.")
+        raise HTTPException(status_code=404, detail="Ce récap n'existe pas." if annee
+                            else "Le récap de l'année n'est pas encore disponible.")
     db.commit()  # meilleurs efforts mémorisés
     return res
 
 
-@router.post("/api/recap/vu", summary="Récap de l'année ouvert : l'annonce ne sera plus proposée")
-def recap_vu(current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
+@router.post("/api/recap/vu", summary="Récap ouvert : son annonce ne sera plus proposée")
+def recap_vu(annee: Optional[int] = Query(None, ge=2000, le=2200),
+             current_user: Utilisateur = Depends(get_current_user), db: Session = Depends(obtenir_session)):
     e = rc.etat(db, current_user)
-    if e["disponible"]:
-        rc.marquer_vu(current_user, e["annee"])
+    annee = e["annee"] if annee is None else annee
+    if annee in e["annees"]:
+        rc.marquer_vu(current_user, annee)
         db.commit()
-    return {**e, "vu": e["disponible"] or e["vu"]}
+    return rc.etat(db, current_user)
 
 
 @router.get("/api/bilan/periode", summary="Bilan d'une semaine ou d'un mois, comparé aux périodes précédentes")

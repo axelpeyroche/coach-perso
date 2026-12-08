@@ -882,14 +882,15 @@ export default function Profil({ theme, setTheme }) {
             <span className="flex-1 text-[17px]">Santé du carnet</span>
             <Chevron />
           </Link>
-          {recap?.disponible && (
-            <button type="button" className="ligne w-full text-left" style={inset}
-              onClick={() => window.dispatchEvent(new Event("carnet:recap"))}>
+          {/* Un récap par année, le plus récent d'abord : ils restent tous là, pour les comparer */}
+          {(recap?.annees ?? []).map((annee) => (
+            <button key={annee} type="button" className="ligne w-full text-left" style={inset}
+              onClick={() => window.dispatchEvent(new CustomEvent("carnet:recap", { detail: { annee } }))}>
               <Picto couleur="#007AFF"><path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3V4z" /><path d="M9 9h6M9 13h4" /></Picto>
-              <span className="flex-1 text-[17px]">Mon Carnet {recap.annee}</span>
+              <span className="flex-1 text-[17px]">Mon Carnet {annee}</span>
               <Chevron />
             </button>
-          )}
+          ))}
         </Groupe>
 
         <Apparence theme={theme} setTheme={setTheme} />

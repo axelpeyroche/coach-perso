@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 
+import recap_service
 from carnet_service import synchroniser_physiologie
 from database import obtenir_session
 from deps import (_create_token, _hash_password, _verify_password, compter_echec, get_current_user, limiter,
@@ -83,6 +84,7 @@ def patch_profil_fc(payload: ProfilFCSchema, current_user: Utilisateur = Depends
         _enregistrer_poids(db, current_user, payload.poids_kg, payload.date)
     if payload.vma_test_kmh is not None:
         if payload.vma_test_kmh == 0:
+            recap_service.oublier_vma(current_user)
             current_user.vma_test_kmh = current_user.vma_test_le = None
         elif payload.vma_test_kmh < 8:
             raise HTTPException(400, "VMA attendue entre 8 et 27 km/h")
@@ -94,7 +96,10 @@ def patch_profil_fc(payload: ProfilFCSchema, current_user: Utilisateur = Depends
                 raise HTTPException(400, "Format date invalide, attendu YYYY-MM-DD")
             if jour > auj:
                 raise HTTPException(400, "La date du test ne peut pas être dans le futur")
+            # Le Profil ne garde que le dernier test : celui d'avant reste dans le récap de son année
+            recap_service.memoriser_vma(current_user)
             current_user.vma_test_kmh, current_user.vma_test_le = round(payload.vma_test_kmh, 1), jour
+            recap_service.memoriser_vma(current_user)
     db.commit()
     return {"fc_max": current_user.fc_max, "fc_repos": current_user.fc_repos, "poids_kg": current_user.poids_kg}
 

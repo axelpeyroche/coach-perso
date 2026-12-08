@@ -1,9 +1,11 @@
 """
 « Mon Carnet <année> » : le récap de l'année, raconté en stories.
 
-Il s'ouvre le 10 décembre et reste consultable jusqu'au 9 décembre suivant, date à laquelle celui de
-l'année d'après prend sa place. Chaque page n'est renvoyée que si les données existent : sans renfo
-pas de page Renfo ni Muscles, sans nuit mesurée pas de page Nuits, etc.
+Celui de l'année s'ouvre le 10 décembre. Une fois ouvert, il reste consultable sans limite de temps :
+chaque année garde le sien, pour pouvoir les comparer d'une année à l'autre. Seule l'annonce à
+l'ouverture de l'application concerne le dernier en date.
+Chaque page n'est renvoyée que si les données existent : sans renfo pas de page Renfo ni Muscles,
+sans nuit mesurée pas de page Nuits, etc.
 Que des constats : ni jugement, ni conseil.
 """
 from __future__ import annotations
@@ -15,7 +17,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean
 from typing import Optional
 
-from sqlalchemy import func
+from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
 import analyses_service as an
@@ -51,7 +53,7 @@ def _force() -> bool:
 
 
 def annee_du_recap(auj: date) -> int:
-    """Année racontée à cette date : l'année en cours dès le 10 décembre, la précédente avant."""
+    """Dernière année racontée à cette date : l'année en cours dès le 10 décembre, la précédente avant."""
     return auj.year if (auj.month, auj.day) >= OUVERTURE or _force() else auj.year - 1
 
 
@@ -69,15 +71,75 @@ def marquer_vu(user: Utilisateur, annee: int) -> None:
         user.recaps_vus = json.dumps(sorted(deja + [annee]))
 
 
+def annees_disponibles(db: Session, user: Utilisateur) -> list[int]:
+    """Années qui ont leur récap, la plus récente d'abord : ouvertes (depuis leur 10 décembre) et assez
+    remplies pour être racontées. Une année ouverte le reste : rien ne la referme."""
+    derniere = annee_du_recap(sv.aujourdhui(user))
+    if derniere < PREMIERE_ANNEE:
+        return []
+    an_ = extract("year", Activite.debut)
+    lignes = (db.query(an_, func.count(Activite.id))
+              .filter(Activite.utilisateur_id == user.id, Activite.debut >= datetime(PREMIERE_ANNEE, 1, 1),
+                      Activite.debut < datetime(derniere + 1, 1, 1))
+              .group_by(an_).all())
+    return sorted((int(a) for a, nb in lignes if a is not None and nb >= SEANCES_MIN), reverse=True)
+
+
 def etat(db: Session, user: Utilisateur) -> dict:
-    """Léger, appelé à chaque ouverture de l'application : y a-t-il un récap à proposer ?"""
+    """Léger, appelé à chaque ouverture de l'application. « annee », « disponible » et « vu » décrivent le
+    dernier récap (celui que l'annonce propose) ; « annees » liste tous ceux qui restent consultables."""
     annee = annee_du_recap(sv.aujourdhui(user))
-    nb = 0
-    if annee >= PREMIERE_ANNEE:
-        nb = (db.query(func.count(Activite.id))
-              .filter(Activite.utilisateur_id == user.id, Activite.debut >= datetime(annee, 1, 1),
-                      Activite.debut < datetime(annee + 1, 1, 1)).scalar() or 0)
-    return {"annee": annee, "disponible": nb >= SEANCES_MIN, "vu": annee in vus(user)}
+    annees = annees_disponibles(db, user)
+    return {"annee": annee, "disponible": annee in annees, "vu": annee in vus(user), "annees": annees}
+
+
+# ---------------------------------------------------------------------------
+# Ce que le Profil ne garde pas : la VMA du test de chaque année
+# ---------------------------------------------------------------------------
+# Le Profil ne retient que le dernier test. Sans mémoire, le récap d'une année perdrait sa VMA dès qu'un test
+# de l'année suivante la remplace : il ne serait plus le même à la relecture.
+
+def _memo(user: Utilisateur) -> dict:
+    try:
+        m = json.loads(user.recaps_memo) if user.recaps_memo else {}
+    except ValueError:
+        m = {}
+    return m if isinstance(m, dict) else {}
+
+
+def memoriser_vma(user: Utilisateur) -> None:
+    """Retient la VMA du test saisie dans le Profil, rangée à l'année du test."""
+    kmh, le = user.vma_test_kmh, user.vma_test_le
+    if not kmh or not le or le.year < PREMIERE_ANNEE:
+        return
+    memo = _memo(user)
+    de_l_annee = memo.get(str(le.year)) if isinstance(memo.get(str(le.year)), dict) else {}
+    vma = {"kmh": kmh, "date": le.isoformat()}
+    if de_l_annee.get("vma") != vma:
+        memo[str(le.year)] = {**de_l_annee, "vma": vma}
+        user.recaps_memo = json.dumps(memo, sort_keys=True)
+
+
+def oublier_vma(user: Utilisateur) -> None:
+    """Valeur retirée du Profil (saisie par erreur) : elle quitte aussi le récap de son année."""
+    if not user.vma_test_le:
+        return
+    memo = _memo(user)
+    de_l_annee = memo.get(str(user.vma_test_le.year))
+    if isinstance(de_l_annee, dict) and de_l_annee.pop("vma", None) is not None:
+        reste = {a: v for a, v in memo.items() if v}
+        user.recaps_memo = json.dumps(reste, sort_keys=True) if reste else None
+
+
+def _vma_annee(user: Utilisateur, annee: int, fin: date) -> Optional[dict]:
+    kmh, le = user.vma_test_kmh, user.vma_test_le
+    if kmh and le and le.year == annee:
+        return {"kmh": kmh, "date": le.isoformat()} if le <= fin else None
+    de_l_annee = _memo(user).get(str(annee))
+    v = de_l_annee.get("vma") if isinstance(de_l_annee, dict) else None
+    if isinstance(v, dict) and _valide(v.get("kmh")) and isinstance(v.get("date"), str):
+        return {"kmh": v["kmh"], "date": v["date"]}
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -203,9 +265,7 @@ def _marquantes(acts: list[Activite], tous: list[Activite], fin: date) -> list[d
 
 
 def _records(db: Session, user: Utilisateur, acts: list[Activite], tous: list[Activite], annee: int, fin: date) -> dict:
-    vma = None
-    if user.vma_test_kmh and user.vma_test_le and user.vma_test_le.year == annee and user.vma_test_le <= fin:
-        vma = {"kmh": user.vma_test_kmh, "date": user.vma_test_le.isoformat()}
+    vma = _vma_annee(user, annee, fin)
     objectifs = [
         {"titre": o.titre, "date": o.date_cible.isoformat() if o.date_cible else None, "temps_sec": o.resultat_temps_sec}
         for o in db.query(Objectif).filter(Objectif.utilisateur_id == user.id, Objectif.statut == "atteint")
@@ -355,12 +415,13 @@ def _coeur(db: Session, user: Utilisateur, acts: list[Activite], debut: date, fi
     return res if any(res.values()) else None
 
 
-def recap(db: Session, user: Utilisateur) -> Optional[dict]:
-    """Toutes les pages du récap disponible, ou None s'il n'y en a pas."""
+def recap(db: Session, user: Utilisateur, annee: Optional[int] = None) -> Optional[dict]:
+    """Toutes les pages du récap d'une année (le dernier en date par défaut), ou None s'il n'existe pas."""
     e = etat(db, user)
-    if not e["disponible"]:
+    annee = e["annee"] if annee is None else annee
+    if annee not in e["annees"]:
         return None
-    annee = e["annee"]
+    memoriser_vma(user)
     tous = db.query(Activite).filter(Activite.utilisateur_id == user.id).order_by(Activite.debut).all()
     an.maj_efforts(db, user.id, tous)
     acts = [a for a in tous if a.debut.year == annee]
@@ -381,7 +442,10 @@ def recap(db: Session, user: Utilisateur) -> Optional[dict]:
     grimpeurs = sorted((s for s in sports if s["dplus_m"]), key=lambda s: -s["dplus_m"])[:3]
 
     return {
-        **e,
+        "annee": annee,
+        "disponible": True,
+        "vu": annee in vus(user),
+        "annees": e["annees"],
         "du": debut.isoformat(),
         "au": fin.isoformat(),
         "en_cours": en_cours,

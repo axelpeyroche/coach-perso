@@ -111,6 +111,8 @@ def creer_tables() -> None:
         "ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS vma_test_le DATE",
         # Récap de l'année en stories : années déjà ouvertes depuis l'annonce (l'annonce ne revient pas)
         "ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS recaps_vus TEXT",
+        # Récaps consultables sans limite : ce que le Profil ne garde pas d'une année à l'autre (VMA du test)
+        "ALTER TABLE utilisateurs ADD COLUMN IF NOT EXISTS recaps_memo TEXT",
         # Séance « Autre » rattachée à la main à une séance prévue : elle prend le sport du plan
         "UPDATE activites SET sport = p.sport FROM seances_prevues p "
         "WHERE p.activite_id = activites.id AND p.lien_manuel AND activites.sport = 'autre' AND p.sport <> 'autre'",

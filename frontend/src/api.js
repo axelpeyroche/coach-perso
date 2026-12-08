@@ -303,8 +303,8 @@ export const getRecords = () => api.get("/records").then((r) => r.data);
 export const getBilan = (annee) => api.get("/bilan", { params: { annee }, timeout: 90000 }).then((r) => r.data);
 // Récap de l'année (« Mon Carnet 2026 ») : ouvert le 10 décembre, puis à volonté depuis le Profil
 export const getEtatRecap = () => api.get("/recap/etat").then((r) => r.data);
-export const getRecap = () => api.get("/recap", { timeout: 90000 }).then((r) => r.data);
-export const marquerRecapVu = () => api.post("/recap/vu").then((r) => r.data);
+export const getRecap = (annee) => api.get("/recap", { params: { annee }, timeout: 90000 }).then((r) => r.data);
+export const marquerRecapVu = (annee) => api.post("/recap/vu", null, { params: { annee } }).then((r) => r.data);
 export const getPush = () => api.get("/push").then((r) => r.data);
 export const abonnerPush = (abo) => api.post("/push/abonnement", abo).then((r) => r.data);
 export const desabonnerPush = (endpoint) => api.post("/push/desabonnement", { endpoint }).then((r) => r.data);

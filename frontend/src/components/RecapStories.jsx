@@ -361,7 +361,7 @@ function Records({ r }) {
           <Sous>au test VMA du {jour(rec.vma.date)}</Sous>
         </>
       ) : (
-        <Titre>{pl(nbDossards, "dossard")} cette année</Titre>
+        <Titre>{pl(nbDossards, "dossard")} en {r.annee}</Titre>
       )}
       <Lignes items={[
         ...rec.liste.filter((x) => x !== principal).map((x) => [`Meilleur ${nomRecord(x.label)}`, `${chrono(x.temps_sec)}, le ${jour(x.date)}`]),
@@ -605,7 +605,7 @@ export default function RecapStories({ annee, musique, onFermer }) {
   useVerrouDefilement(true);
   const { user } = useAuth();
   const naviguer = useNavigate();
-  const recap = useQuery({ queryKey: ["recap"], queryFn: getRecap, staleTime: 5 * 60 * 1000, retry: 1 });
+  const recap = useQuery({ queryKey: ["recap", annee], queryFn: () => getRecap(annee), staleTime: 5 * 60 * 1000, retry: 1 });
   const carte = useQuery({ queryKey: ["carte-traces"], queryFn: getCarteTraces, staleTime: 10 * 60 * 1000, retry: 1 });
   const r = recap.data;
   const pret = !!r && !carte.isLoading;
@@ -720,7 +720,8 @@ export default function RecapStories({ annee, musique, onFermer }) {
       setEnvoi(false);
     }
   };
-  const voirBilan = () => { onFermer(); naviguer("/bilan"); };
+  // Le bilan de l'année racontée, pas forcément celle en cours : un ancien récap mène à son année
+  const voirBilan = () => { onFermer(); naviguer(`/bilan?annee=${r?.annee ?? annee}`); };
 
   const Page = pages[i]?.Page;
   return createPortal(
