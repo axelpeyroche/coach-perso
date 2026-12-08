@@ -17,7 +17,7 @@ const CorpsNiveaux = lazy(() => import("./CorpsNiveaux"));
 // Toucher à droite avance, à gauche recule, rester appuyé met en pause ; la croix referme.
 
 const DUREE = 6500;          // ms par page
-const TL = 340, TH = 210;    // cadre des tracés à l'écran
+const CADRE_GRAND = [340, 360], CADRE_FIN = [316, 210];   // cadres des tracés à l'écran (ouverture, dernière page)
 
 const BLEU = "rgb(var(--blue))", ORANGE = "rgb(var(--orange))", VERT = "rgb(var(--green))", ROUGE = "rgb(var(--red))",
   ROSE = "rgb(var(--pink))", INDIGO = "rgb(var(--indigo))", VIOLET = "rgb(var(--purple))";
@@ -139,27 +139,36 @@ const Chiffre = ({ v, k }) => (
   </div>
 );
 
-// Les tracés de l'année, des plus anciens (clairs) aux plus récents, qui se dessinent l'un après l'autre
-function Traces({ groupes, hauteur }) {
-  if (!groupes) return null;
+// Les tracés de l'année sur la photo satellite du coin, des plus anciens (pâles) aux plus récents (blancs),
+// qui se dessinent l'un après l'autre
+function Traces({ vue, className }) {
+  if (!vue) return null;
+  const { l, h, tuiles, groupes } = vue;
   return (
-    <svg viewBox={`0 0 ${TL} ${TH}`} className="block w-full" style={{ height: hauteur }} aria-hidden="true">
-      {groupes.map((d, i) => (
-        <path key={i} d={d} pathLength="1" className="recap-trace"
-          style={{ stroke: `var(--mc-t${i + 1})`, strokeWidth: 1.1, animationDelay: `${0.3 + i * 0.4}s` }} />
-      ))}
-    </svg>
+    <div className={clsx("recap-satellite relative overflow-hidden rounded-[18px]", className)} style={{ aspectRatio: `${l} / ${h}` }}>
+      <svg viewBox={`0 0 ${l} ${h}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        {tuiles.map((t) => (
+          <image key={t.url} href={t.url} x={t.x} y={t.y} width={t.cote} height={t.cote} preserveAspectRatio="none" />
+        ))}
+        <rect width={l} height={h} fill="#000" opacity="0.22" />
+        {groupes.map((d, i) => (
+          <path key={i} d={d} pathLength="1" className="recap-trace"
+            style={{ stroke: `var(--mc-s${i + 1})`, strokeWidth: 1.6, strokeOpacity: i ? 0.95 : 0.75, animationDelay: `${0.3 + i * 0.4}s` }} />
+        ))}
+      </svg>
+      <span className="absolute right-2 bottom-1 text-[8px] text-white/60">Esri, Maxar, Earthstar Geographics</span>
+    </div>
   );
 }
 
 // ── Pages ──────────────────────────────────────────────────────────────────
-function Ouverture({ r, nom, groupes }) {
+function Ouverture({ r, nom, traces }) {
   const t = r.totaux;
   return (
     <div className="flex flex-col min-h-full">
       <Sous>Du {jour(r.du)} au {jour(r.au)}</Sous>
       <div className="flex-1 flex flex-col justify-center py-4">
-        <Traces groupes={groupes} hauteur={TH} />
+        <Traces vue={traces?.grand} className="max-h-[52vh]" />
         <h2 className="text-[36px] font-medium leading-[1.1] mt-5">{nom}</h2>
         <p className="text-[15px] text-label-2 mt-2">
           {pl(t.nb, "séance")}, {pl(t.jours_actifs, "jour actif", "jours actifs")}, {pl(t.nb_sports, "sport")}.
@@ -545,7 +554,7 @@ function Coeur({ r }) {
   );
 }
 
-function Fin({ r, nom, groupes, enregistrer, envoi, voirBilan }) {
+function Fin({ r, nom, traces, enregistrer, envoi, voirBilan }) {
   const t = r.totaux;
   const Trio = ({ v, k }) => (
     <div className="flex-1 min-w-0">
@@ -557,7 +566,7 @@ function Fin({ r, nom, groupes, enregistrer, envoi, voirBilan }) {
     <>
       <Tete ico="fin" couleur={BLEU}>Dernière page</Tete>
       <Carte className="p-3.5">
-        <Traces groupes={groupes} hauteur={190} />
+        <Traces vue={traces?.fin} className="rounded-[12px]" />
         <p className="text-[20px] font-medium mt-2">{nom}</p>
         <p className="text-[12px] text-label-2">
           {[pl(t.nb, "séance"), pl(t.jours_actifs, "jour actif", "jours actifs"), t.nb_traces > 0 && pl(t.nb_traces, "tracé")].filter(Boolean).join(" · ")}
@@ -611,11 +620,17 @@ export default function RecapStories({ annee, musique, onFermer }) {
   const pret = !!r && !carte.isLoading;
   const nom = `Mon Carnet ${r?.annee ?? annee ?? ""}`.trim();
 
-  const groupes = useMemo(() => {
-    const lignes = r && carte.data ? cadrerTraces(carte.data, r.annee, TL, TH) : [];
-    if (!lignes.length) return null;
-    const n = Math.ceil(lignes.length / 4);
-    return [0, 1, 2, 3].map((k) => cheminSvg(lignes.slice(k * n, (k + 1) * n))).filter(Boolean);
+  // Deux cadrages (grand à l'ouverture, plus bas en dernière page), tuiles fines sur un écran Retina
+  const traces = useMemo(() => {
+    if (!r || !carte.data) return null;
+    const finesse = Math.min(2, window.devicePixelRatio || 1);
+    const vue = ([l, h]) => {
+      const { lignes, tuiles } = cadrerTraces(carte.data, r.annee, l, h, { finesse });
+      if (!lignes.length) return null;
+      const n = Math.ceil(lignes.length / 4);
+      return { l, h, tuiles, groupes: [0, 1, 2, 3].map((k) => cheminSvg(lignes.slice(k * n, (k + 1) * n))).filter(Boolean) };
+    };
+    return { grand: vue(CADRE_GRAND), fin: vue(CADRE_FIN) };
   }, [r, carte.data]);
   const pages = useMemo(() => (r ? PAGES.filter((p) => !p.si || p.si(r)) : []), [r]);
   const n = pages.length;
@@ -701,20 +716,31 @@ export default function RecapStories({ annee, musique, onFermer }) {
     aller(ev.clientX - c.left < c.width / 3 ? -1 : 1);
   };
 
+  // L'image story se prépare dès la dernière page (les tuiles satellite mettent un moment à venir) :
+  // au toucher, la feuille de partage s'ouvre tout de suite, ce que Safari exige
+  const story = useRef(null);
+  const preparerStory = useCallback(() => {
+    const t = r.totaux, heuresMois = r.mois.map((m) => m.duree_sec), fort = heuresMois.indexOf(Math.max(...heuresMois));
+    return dessinerStory({
+      titre: nom,
+      sousTitre: [pl(t.nb, "séance"), pl(t.jours_actifs, "jour actif", "jours actifs"), pl(t.nb_sports, "sport")].join(" · "),
+      pastille: t.nb_traces > 0 ? pl(t.nb_traces, "tracé") : null,
+      carte: carte.data ? cadrerTraces(carte.data, r.annee, STORY_CARTE.largeur, STORY_CARTE.hauteur) : null,
+      chiffres: [[heures(t.duree_sec), "en mouvement"], [fmtDistance(t.km, 0), "parcourus"], [`${entier(t.dplus_m)} m`, "de D+"]],
+      titreBarres: "Heures par mois",
+      barres: heuresMois.map((v, k) => ({ v, label: INITIALES[k], fort: k === fort })),
+    });
+  }, [r, nom, carte.data]);
+  useEffect(() => { story.current = null; }, [preparerStory]);
+  useEffect(() => {
+    if (pages[i]?.cle === "fin" && !story.current) story.current = preparerStory().catch(() => null);
+  }, [i, pages, preparerStory]);
+
   const enregistrer = async () => {
     if (envoi || !r) return;
     setEnvoi(true);
     try {
-      const t = r.totaux, heuresMois = r.mois.map((m) => m.duree_sec), fort = heuresMois.indexOf(Math.max(...heuresMois));
-      const blob = await dessinerStory({
-        titre: nom,
-        sousTitre: [pl(t.nb, "séance"), pl(t.jours_actifs, "jour actif", "jours actifs"), pl(t.nb_sports, "sport")].join(" · "),
-        pastille: t.nb_traces > 0 ? pl(t.nb_traces, "tracé") : null,
-        lignes: carte.data ? cadrerTraces(carte.data, r.annee, STORY_CARTE.largeur, STORY_CARTE.hauteur, 12) : [],
-        chiffres: [[heures(t.duree_sec), "en mouvement"], [fmtDistance(t.km, 0), "parcourus"], [`${entier(t.dplus_m)} m`, "de D+"]],
-        titreBarres: "Heures par mois",
-        barres: heuresMois.map((v, k) => ({ v, label: INITIALES[k], fort: k === fort })),
-      });
+      const blob = (await story.current) || (await preparerStory());
       await partagerImage(blob, `mon-carnet-${r.annee}.png`, nom);
     } catch { /* partage annulé */ } finally {
       setEnvoi(false);
@@ -773,7 +799,7 @@ export default function RecapStories({ annee, musique, onFermer }) {
           ) : (
             <div key={pages[i].cle} className="recap-page absolute inset-0 overflow-y-auto px-[18px] pt-4"
               style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 26px)" }}>
-              <Page r={r} nom={nom} groupes={groupes} silhouette={user?.sexe === "F" ? "femme" : "homme"} tenir={tenir}
+              <Page r={r} nom={nom} traces={traces}silhouette={user?.sexe === "F" ? "femme" : "homme"} tenir={tenir}
                 enregistrer={enregistrer} envoi={envoi} voirBilan={voirBilan} />
             </div>
           )}

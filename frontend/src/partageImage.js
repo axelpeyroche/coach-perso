@@ -79,10 +79,33 @@ export function dessinerCarte({ surtitre, valeur, unite, comp, tuiles = [], barr
 
 // Image au format story (1080 × 1920) du récap de l'année : la carte des tracés, trois chiffres, les heures par mois.
 // Le haut et le bas restent libres (boutons des réseaux). Toujours en clair, quel que soit le thème.
-// story = { titre, sousTitre, pastille, lignes: [[x, y, x, y…]…] dans un cadre STORY_CARTE, chiffres: [[valeur, libellé] × 3],
-//           titreBarres, barres: [{ v, label, fort }] }
+// story = { titre, sousTitre, pastille, carte: { lignes: [[x, y, x, y…]…], tuiles: [{ url, x, y, cote }] } cadrée sur STORY_CARTE,
+//           chiffres: [[valeur, libellé] × 3], titreBarres, barres: [{ v, label, fort }] }
 export const STORY_CARTE = { largeur: 960, hauteur: 690 };
-export function dessinerStory({ titre, sousTitre, pastille, lignes = [], chiffres = [], titreBarres, barres = [] }) {
+
+// Tuiles satellite chargées en CORS (sinon le canvas ne pourrait plus être exporté) ; une tuile en échec reste vide
+function chargerTuiles(tuiles, delai = 8000) {
+  return Promise.all(tuiles.map((t) => new Promise((ok) => {
+    const img = new Image();
+    const fin = (v) => { clearTimeout(minuteur); ok(v); };
+    const minuteur = setTimeout(() => fin(null), delai);
+    img.crossOrigin = "anonymous";
+    img.onload = () => fin({ ...t, img });
+    img.onerror = () => fin(null);
+    img.src = t.url;
+  })));
+}
+
+export async function dessinerStory({ carte, ...story }) {
+  const images = carte?.lignes?.length ? (await chargerTuiles(carte.tuiles || [])).filter(Boolean) : [];
+  try {
+    return await dessinerStoryAvec(story, carte?.lignes || [], images);
+  } catch {
+    return dessinerStoryAvec(story, carte?.lignes || [], []);   // canvas refusé à l'export : sans la photo
+  }
+}
+
+function dessinerStoryAvec({ titre, sousTitre, pastille, chiffres = [], titreBarres, barres = [] }, lignes, images) {
   const L = 1080, H = 1920, c = document.createElement("canvas");
   c.width = L;
   c.height = H;
@@ -99,29 +122,50 @@ export function dessinerStory({ titre, sousTitre, pastille, lignes = [], chiffre
     g.fillText(sousTitre, 62, 420);
   }
 
-  // Les tracés : les passages répétés foncent le trait
-  const ox = 60, oy = 460;
-  g.save();
-  g.translate(ox, oy);
-  g.lineCap = g.lineJoin = "round";
-  g.strokeStyle = "rgba(0, 122, 255, 0.5)";
-  g.lineWidth = 3;
-  for (const l of lignes) {
+  // Les tracés sur la photo satellite du coin, dans un cadre arrondi : les passages répétés éclaircissent le trait
+  const ox = 60, oy = 460, { largeur: cl, hauteur: chc } = STORY_CARTE;
+  if (lignes.length) {
+    g.save();
     g.beginPath();
-    g.moveTo(l[0], l[1]);
-    for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]);
-    g.stroke();
+    g.roundRect(ox, oy, cl, chc, 48);
+    g.clip();
+    g.fillStyle = "#1C1C1E";
+    g.fillRect(ox, oy, cl, chc);
+    g.translate(ox, oy);
+    for (const t of images) g.drawImage(t.img, t.x, t.y, t.cote, t.cote);
+    g.fillStyle = "rgba(0, 0, 0, 0.22)";
+    g.fillRect(0, 0, cl, chc);
+    g.lineCap = g.lineJoin = "round";
+    const tracer = (style, epaisseur) => {
+      g.strokeStyle = style;
+      g.lineWidth = epaisseur;
+      for (const l of lignes) {
+        g.beginPath();
+        g.moveTo(l[0], l[1]);
+        for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]);
+        g.stroke();
+      }
+    };
+    tracer("rgba(0, 0, 0, 0.35)", 7);          // liseré sombre : le trait reste lisible sur la photo
+    tracer("rgba(191, 224, 255, 0.55)", 4);
+    if (images.length) {
+      g.fillStyle = "rgba(255, 255, 255, 0.6)";
+      g.font = police(18, 500);
+      g.textAlign = "right";
+      g.fillText("Esri, Maxar, Earthstar Geographics", cl - 24, chc - 18);
+      g.textAlign = "left";
+    }
+    g.restore();
   }
-  g.restore();
   if (pastille) {
     g.font = police(30, 600);
     const w = g.measureText(pastille).width + 48;
     g.fillStyle = "#fff";
     g.beginPath();
-    g.roundRect(L - 60 - w, oy, w, 60, 30);
+    g.roundRect(L - 84 - w, oy + 24, w, 60, 30);
     g.fill();
     g.fillStyle = "#007AFF";
-    g.fillText(pastille, L - 60 - w + 24, oy + 41);
+    g.fillText(pastille, L - 84 - w + 24, oy + 65);
   }
 
   // Carte blanche : trois chiffres, puis les barres

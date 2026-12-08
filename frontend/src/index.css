@@ -569,6 +569,9 @@
   fill: none; stroke-linecap: round; stroke-linejoin: round;
   stroke-dasharray: 1; stroke-dashoffset: 1; animation: mc-d 2.2s ease-out forwards;
 }
+/* Sur la photo satellite, quel que soit le thème : du bleu pâle (anciens) au blanc (récents), cerné d'ombre */
+.recap-satellite { --mc-s1: #9FCBFF; --mc-s2: #6FB3FF; --mc-s3: #BFE0FF; --mc-s4: #FFFFFF; background: #1C1C1E; }
+.recap-satellite .recap-trace { filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.7)); }
 /* Teintes par paliers : calendrier (b), tracés du plus ancien au plus récent (t), muscles (i), phases de sommeil */
 .recap {
   --mc-repos: #E5E5EA; --mc-futur: #F7F7FA; --mc-b1: #A9D0FF; --mc-b2: #4D9FFF; --mc-b3: #0052B4;
