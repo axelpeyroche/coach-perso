@@ -113,7 +113,7 @@ def test_type_fartlek():
 
 def test_plan_respecte():
     r = ex.analyser(_plan(FARTLEK), _fartlek([60] * 6, [90] * 5), None, "intervals")
-    assert r["mode"] == "chrono" and r["type"] == "fartlek"
+    assert r["mode"] == "courbes" and r["type"] == "fartlek"
     assert [x["role"] for x in r["etapes"]] == ["echauffement"] + ["effort", "recup"] * 5 + ["effort", "retour"]
     efforts = _roles(r, "effort")
     assert all(x["etat"] == "ok" and x["etat_allure"] == "ok" for x in efforts)
@@ -134,17 +134,41 @@ def test_efforts_trop_rapides_et_retour_ecourte():
     assert any("plus rapides" in p for p in r["phrases"])
 
 
-def test_decoupage_au_chrono_sans_les_pauses():
-    # efforts de durées irrégulières et 2 min de pause pendant l'échauffement : le plan fait foi, à l'horloge
+def test_decoupage_aux_courbes_sans_les_pauses():
+    # efforts de durées irrégulières et 2 min de pause pendant l'échauffement : chaque effort est mesuré
+    # là où l'allure change vraiment, la pause n'est pas comptée
     s = _fartlek([75, 50, 60, 60, 60, 60], [90] * 5)
     for i in range(600, s.n):
         s.temps[i] += 120
     r = ex.analyser(_plan(FARTLEK), s, None, "intervals")
-    assert r["mode"] == "chrono"
-    assert [x["fait"]["duree_sec"] for x in r["etapes"][:-1]] == [1200] + [60, 90] * 5 + [60]
-    assert [x["fait"]["debut_sec"] for x in r["etapes"][:2]] == [0, 1321]
-    assert all(x["etat"] == "ok" and x["ecart_sec"] == 0 for x in r["etapes"][:-1])
-    assert "au chrono de l'activité" in r["phrases"][0]
+    assert r["mode"] == "courbes"
+    faits = [x["fait"]["duree_sec"] for x in r["etapes"][:-1]]
+    attendu = [1200, 75, 90, 50, 90] + [60, 90] * 3 + [60]
+    assert all(abs(a - b) <= 2 for a, b in zip(faits, attendu)), faits
+    assert abs(r["etapes"][1]["fait"]["debut_sec"] - 1320) <= 2
+    assert [x["etat"] for x in _roles(r, "effort")][:2] == ["plus", "moins"]
+    assert "courbe d'allure" in r["phrases"][0]
+
+
+def test_echauffement_plus_court_que_prevu():
+    # 15 min d'échauffement au lieu de 20, puis 6 × 1 km à 4:30 avec 1 min de récupération :
+    # les étapes suivent les courbes, pas les durées du plan (sinon tout serait décalé de 5 min)
+    plan = """Échauffement : 20' en endurance fondamentale, FC sous 150.
+Corps de séance : 6 × 1 km allure 4'50-5'00/km · 1' de trot entre chaque.
+Retour au calme : 10' de trot facile."""
+    seg = [(900, 328, 150)]
+    for i in range(6):
+        seg += [(270, 270, 180)] + ([(60, 400, 165)] if i < 5 else [])
+    seg.append((600, 380, 150))
+    r = ex.analyser(_plan(plan, "Fractionné : 6 × 1 km"), _seance(seg), None, "intervals")
+    assert r["mode"] == "courbes"
+    ech = r["etapes"][0]
+    assert ech["role"] == "echauffement" and abs(ech["fait"]["duree_sec"] - 900) <= 3
+    efforts, recups = _roles(r, "effort"), _roles(r, "recup")
+    assert len(efforts) == 6 and all(abs(x["fait"]["distance_m"] - 1000) <= 15 for x in efforts)
+    assert all(abs(x["fait"]["allure_sec_km"] - 270) <= 3 and x["etat_allure"] == "rapide" for x in efforts)
+    assert all(abs(x["fait"]["duree_sec"] - 60) <= 3 and x["fait"]["fc"] == 165 for x in recups)
+    assert abs(r["etapes"][-1]["fait"]["duree_sec"] - 600) <= 3
 
 
 def test_retour_au_calme_libre():
@@ -185,7 +209,7 @@ def test_fractionne_en_distance():
     seg.append((600, 400, 135))
     r = ex.analyser(_plan(VMA, "VMA 10 × 400 m"), _seance(seg), None, "intervals")
     efforts = _roles(r, "effort")
-    assert r["mode"] == "chrono" and len(efforts) == 10
+    assert r["mode"] == "courbes" and len(efforts) == 10
     assert all(x["fait"] and abs(x["fait"]["distance_m"] - 400) <= 50 for x in efforts)
     assert all(x["etat_allure"] == "ok" for x in efforts)
 
@@ -226,7 +250,7 @@ def test_bilan_de_la_fiche(db, user, monkeypatch):
     monkeypatch.setattr(iv, "seance_brute", brute)
     b = ss.bilan(db, user, a)
     assert b["type"]["cle"] == "fartlek"
-    assert b["execution"]["mode"] == "chrono" and b["execution"]["prevue_id"] == p.id
+    assert b["execution"]["mode"] == "courbes" and b["execution"]["prevue_id"] == p.id
     assert b["repetitions"] is None and len(b["phrases"]) == 3
     det = json.loads(a.details)
     assert det["seance"]["prevue"] == p.id and det["execution"]["resume"]["efforts_faits"] == 6

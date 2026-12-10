@@ -8,9 +8,10 @@ et ce qui a été fait : durée, distance, allure, fréquence cardiaque.
 
 Trois façons de retrouver les étapes, de la plus sûre à la moins sûre :
 - « tours » : la montre a suivi la séance, un tour par étape ;
-- « allure » : les efforts sont repérés à l'allure (passages nettement plus rapides que le reste),
-  puis rapprochés des efforts prévus dans l'ordre ;
-- « theorique » : rien ne ressort, l'enregistrement est découpé aux durées prévues.
+- « courbes » : les efforts sont repérés sur la courbe d'allure (passages nettement plus rapides que
+  le reste), rapprochés des efforts prévus dans l'ordre et selon leur durée ; l'échauffement, les
+  récupérations et le retour au calme sont ce qui les sépare ;
+- « chrono » : rien ne ressort nettement, l'enregistrement est découpé aux durées prévues.
 
 Les sorties faciles (endurance, récupération, sortie longue) ne sont pas analysées ainsi.
 Formulations neutres : des constats, jamais de conseil.
@@ -21,6 +22,7 @@ import hashlib
 import json
 import re
 from bisect import bisect_left
+from math import ceil, log
 from statistics import median
 from types import SimpleNamespace
 from typing import Optional
@@ -30,7 +32,7 @@ import carnet_service as cs
 import decoupage as dc
 import seance_service as ss
 
-VERSION = 3
+VERSION = 4
 TYPES_INTENSES = ss.TYPES_INTENSES
 TYPES_FACILES = ("footing", "recuperation", "sortie_longue")
 
@@ -38,6 +40,12 @@ PAUSE_FLUX_S = 3          # flux à la seconde : un trou plus long, la montre é
 PAUSE_TRACE_S = 300       # tracé GPS (un point tous les 10 m) : un arrêt sur place reste compté
 MARGE_ALLURE = 3          # s/km de tolérance autour de l'allure visée
 MARGE_FC = 2              # battements de tolérance autour de la FC visée
+CONTRASTE_MIN = 1.08      # efforts au moins 8 % plus rapides que le reste, sinon découpage au chrono
+TROU_S = 8                # un ralentissement plus court ne coupe pas un effort
+AFFINE_S = 8              # une borne n'est recalée qu'au plus de 8 s
+BLOC_MIN_S = 10           # passage rapide plus court : ignoré (relance, bruit du GPS)
+ECART_BLOC_MAX = log(1.5) # un passage rapide 1,5 fois plus long ou plus court que l'effort prévu n'est pas cet effort
+PART_COURBES = 0.7        # au moins 70 % des efforts retrouvés sur les courbes
 POIDS = {"effort": 3.0, "recup": 1.5, "echauffement": 1.0, "retour": 1.0}
 LIBELLES = {"echauffement": "Échauffement", "effort": "Effort", "recup": "Récupération", "retour": "Retour au calme"}
 
@@ -230,6 +238,125 @@ def _au_chrono(f: _Flux, seq: list[dict]) -> list:
     La montre guide la séance étape par étape : c'est le plan qui dit où chacune commence et finit,
     pas les changements d'allure."""
     return _repartir(f, seq, 0, f.n - 1)
+
+
+def _blocs_rapides(f: _Flux, seuil: float) -> list[tuple[int, int]]:
+    """Passages au-dessus de `seuil` (vitesse lissée), bornés là où la vitesse franchit le seuil ;
+    un ralentissement de moins de TROU_S ne coupe pas un passage. Les pauses sont sautées."""
+    blocs, debut, fin = [], None, None
+    for i in range(1, f.n):
+        if f.vit[i] >= seuil and f.pas[i] > 0:
+            if debut is None:
+                debut = i - 1
+            elif fin is not None and f.duree(fin, i) > TROU_S:
+                blocs.append((debut, fin))
+                debut = i - 1
+            fin = i
+    if debut is not None:
+        blocs.append((debut, fin))
+    return [(_affiner(f, a, True), _affiner(f, b, False)) for a, b in blocs if f.duree(a, b) >= BLOC_MIN_S]
+
+
+def _moyenne_vit(f: _Flux, t0: float, t1: float) -> Optional[float]:
+    i, j = f.i_chrono(max(0.0, t0)), f.i_chrono(t1)
+    vals = f.vit[i:j + 1]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _affiner(f: _Flux, i: int, debut: bool) -> int:
+    """Borne d'un effort recalée à mi-chemin entre l'allure juste avant et juste après le changement :
+    le seuil global tombe rarement au milieu des deux allures locales, ce qui décalerait la borne
+    de quelques secondes. Sur un changement franc, la courbe lissée passe ce milieu au bon instant."""
+    t = f.chrono[i]
+    avant, apres = _moyenne_vit(f, t - 25, t - 8), _moyenne_vit(f, t + 8, t + 25)
+    if avant is None or apres is None or (apres > avant) != debut:
+        return i
+    milieu = (avant + apres) / 2
+    a, b = f.i_chrono(t - AFFINE_S), f.i_chrono(t + AFFINE_S)
+    meilleur = None
+    for k in range(max(1, a), b + 1):
+        v0, v1 = f.vit[k - 1], f.vit[k]
+        if (v0 < milieu <= v1) if debut else (v0 >= milieu > v1):
+            x = round(k - 1 + (milieu - v0) / (v1 - v0))  # instant où la courbe passe le milieu
+            if meilleur is None or abs(x - i) < abs(meilleur - i):
+                meilleur = x
+    return i if meilleur is None else meilleur
+
+
+def _ecart_bloc(f: _Flux, e: dict, a: int, b: int) -> Optional[float]:
+    """Écart (log du rapport) entre un passage rapide et l'effort prévu, dans l'unité du plan ; None si trop loin."""
+    fait, prevu = (f.duree(a, b), e["duree_s"]) if e.get("duree_s") else (f.distance(a, b), e["distance_m"])
+    if fait <= 0 or not prevu:
+        return None
+    x = abs(log(fait / prevu))
+    return x if x <= ECART_BLOC_MAX else None
+
+
+def _aligner(f: _Flux, seq: list[dict], idx: list[int], blocs: list) -> dict:
+    """Efforts prévus (indices `idx` de `seq`) rapprochés des passages rapides, dans l'ordre :
+    le plus d'efforts retrouvés, puis les durées les plus proches du plan.
+    Un passage rapide en trop (lignes droites, relance) est laissé de côté."""
+    n, m = len(idx), len(blocs)
+    meilleur = [[(0, 0.0, None)] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(m + 1):
+            cands = [(meilleur[i - 1][j][0], meilleur[i - 1][j][1], (i - 1, j, False))]
+            if j:
+                cands.append((meilleur[i][j - 1][0], meilleur[i][j - 1][1], (i, j - 1, False)))
+                ecart = _ecart_bloc(f, seq[idx[i - 1]], *blocs[j - 1])
+                if ecart is not None:
+                    cands.append((meilleur[i - 1][j - 1][0] + 1, meilleur[i - 1][j - 1][1] - ecart, (i - 1, j - 1, True)))
+            meilleur[i][j] = max(cands, key=lambda c: (c[0], c[1]))
+        meilleur[i][0] = (0, 0.0, (i - 1, 0, False))
+    trouves, i, j = {}, n, m
+    while i > 0 and meilleur[i][j][2]:
+        pi, pj, pris = meilleur[i][j][2]
+        if pris:
+            trouves[idx[i - 1]] = blocs[j - 1]
+        i, j = pi, pj
+    return trouves
+
+
+def _aux_courbes(f: _Flux, seq: list[dict]) -> Optional[list]:
+    """Découpage d'après les courbes : chaque effort prévu est retrouvé à l'allure, là où la vitesse
+    décroche nettement de celle de l'échauffement et des récupérations, en suivant l'ordre du plan
+    et la durée (ou distance) de chaque effort. L'échauffement s'arrête au début du premier effort,
+    chaque récupération va de la fin d'un effort au début du suivant, le retour au calme de la fin du
+    dernier effort à l'arrêt. None si les efforts ne ressortent pas assez nettement : c'est alors le chrono."""
+    idx = [i for i, e in enumerate(seq) if e["role"] == "effort"]
+    if not idx:
+        return None
+    couru = [(v, p) for v, p in zip(f.vit, f.pas) if v >= ss.VITESSE_MARCHE and p > 0]
+    groupes = ss._deux_groupes([v for v, _ in couru], [p for _, p in couru])
+    if not groupes:
+        return None
+    lent, rapide, _ = groupes
+    if rapide / lent < CONTRASTE_MIN:
+        return None
+    seuils = [(lent + rapide) / 2]
+    lents = [1000 / seq[i]["allure"][1] for i in idx if seq[i].get("allure")]
+    if lents and 0.96 * min(lents) < seuils[0]:
+        # un effort couru dans l'allure visée, plus lent que les autres, ne doit pas passer sous le seuil
+        seuils.append(max(lent * 1.03, 0.96 * min(lents)))
+    trouves: dict = {}
+    for seuil in seuils:  # le seuil médian d'abord (bornes justes), l'autre seulement s'il retrouve plus d'efforts
+        essai = _aligner(f, seq, idx, _blocs_rapides(f, seuil))
+        if len(essai) > len(trouves):
+            trouves = essai
+    if len(trouves) < max(1, ceil(PART_COURBES * len(idx) - 1e-9)):
+        return None
+    # Les efforts retrouvés font foi ; entre deux, les étapes prévues se partagent l'intervalle
+    plages: list = [None] * len(seq)
+    debut_k, curseur = 0, 0
+    for k in sorted(trouves):
+        a, b = trouves[k]
+        if k > debut_k:
+            plages[debut_k:k] = _repartir(f, seq[debut_k:k], curseur, a)
+        plages[k] = (a, b)
+        debut_k, curseur = k + 1, b
+    if debut_k < len(seq):
+        plages[debut_k:] = _repartir(f, seq[debut_k:], curseur, f.n - 1)
+    return plages
 
 
 # ---------------------------------------------------------------------------
@@ -433,10 +560,13 @@ def _phrases(lignes: list[dict], r: dict, mode: str, sport: str) -> list[str]:
     pn, pk = ("s" if n > 1 else ""), ("s" if k > 1 else "")
     if mode == "tours":
         tete = f"{k} effort{pk} sur {n} prévu{pn}, suivi{pk} tour par tour à la montre"
+    elif mode == "courbes":
+        tete = (f"{k} effort{pk} sur {n} prévu{pn}, repéré{pk} sur la courbe d'allure (début et fin "
+                f"de chaque accélération), pauses retirées")
     else:
         tete = (f"Séance découpée au chrono de l'activité, pauses retirées, selon les étapes du plan : "
                 f"{k} effort{pk} sur {n} prévu{pn}")
-    if mode == "tours" and faits:
+    if mode in ("tours", "courbes") and faits:
         mesures = {_mesure_prevue(x["prevu"]) for x in faits}
         ecarts = [x for x in faits if x["etat"] != "ok"]
         quoi = "la durée prévue" if all(x["prevu"]["duree_sec"] for x in faits) else "la distance prévue"
@@ -516,6 +646,9 @@ def analyser(p, seance: dc.Seance, intervalles: Optional[list] = None, source: O
                 meilleure = (note, variante, essai)
         if meilleure:
             mode, seq, plages = "tours", meilleure[1], meilleure[2]
+    if not plages and ss.type_du_plan(p) != "cotes":  # en côte, l'allure ne dit pas où est l'effort
+        plages = _aux_courbes(f, seq)
+        mode = "courbes" if plages else None
     if not plages:
         plages, mode = _au_chrono(f, seq), "chrono"
     lignes = [_comparer(e, _mesure(f, *pl) if pl else None, mode, seance.sport) for e, pl in zip(seq, plages)]
