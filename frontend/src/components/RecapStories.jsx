@@ -8,7 +8,8 @@ import { useAuth } from "../AuthContext";
 import { fmtDate, fmtDistance, fmtVitesse, nombre, sportInfo } from "../carnet";
 import { useVerrouDefilement } from "../navigation";
 import { STORY_CARTE, dessinerStory, partagerImage } from "../partageImage";
-import { cadrerTraces, cheminSvg } from "../tracesRecap";
+import { cadrerTraces, cheminSvg, couleurTrace, dureeTournee, preparerTournee } from "../tracesRecap";
+import RecapCarte from "./RecapCarte";
 
 // Le corps 3D (three) ne se charge que si la page « Muscles » existe
 const CorpsNiveaux = lazy(() => import("./CorpsNiveaux"));
@@ -162,8 +163,30 @@ function Traces({ vue, className }) {
 }
 
 // ── Pages ──────────────────────────────────────────────────────────────────
-function Ouverture({ r, nom, traces }) {
+const NOMS_SPORTS = { course: "Course", trail: "Trail", velo: "Vélo", marche: "Marche", randonnee: "Randonnée", natation: "Natation" };
+
+// Ouverture sur la carte : le texte se pose en bas, en blanc, sur le voile sombre de la carte plein écran
+function Ouverture({ r, nom, traces, tournee }) {
   const t = r.totaux;
+  if (tournee) {
+    return (
+      <div className="flex flex-col justify-end min-h-full text-white" style={{ textShadow: "0 1px 6px rgba(0,0,0,0.6)" }}>
+        <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-[#FFD60A]">Du {jour(r.du)} au {jour(r.au)}</p>
+        <h2 className="text-[40px] font-semibold leading-[1.05] mt-1.5">{nom}</h2>
+        <p className="text-[15px] text-white/85 mt-2">
+          {pl(t.nb, "séance")}, {pl(t.jours_actifs, "jour actif", "jours actifs")}, {pl(t.nb_sports, "sport")}.
+        </p>
+        <ul className="flex flex-wrap gap-x-3.5 gap-y-1.5 mt-3.5">
+          {tournee.sports.map((s) => (
+            <li key={s.sport} className="flex items-center gap-1.5 text-[13px] font-medium">
+              <span className="w-3.5 h-[5px] rounded-full" style={{ background: couleurTrace(s.sport), boxShadow: "0 0 0 1px rgba(0,0,0,0.35)" }} />
+              {NOMS_SPORTS[s.sport] ?? "Autre"} <span className="text-white/65 tabular-nums">{s.nb}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col min-h-full">
       <Sous>Du {jour(r.du)} au {jour(r.au)}</Sous>
@@ -590,7 +613,7 @@ function Fin({ r, nom, traces, enregistrer, envoi, voirBilan }) {
 }
 
 const PAGES = [
-  { cle: "ouverture", Page: Ouverture },
+  { cle: "ouverture", Page: Ouverture, duree: ({ tournee }) => (tournee ? dureeTournee(tournee) : DUREE) },
   { cle: "volume", Page: Volume },
   { cle: "calendrier", Page: Calendrier },
   { cle: "temps-fort", Page: TempsFort, si: (r) => !!r.temps_fort },
@@ -632,6 +655,8 @@ export default function RecapStories({ annee, musique, onFermer }) {
     };
     return { grand: vue(CADRE_GRAND), fin: vue(CADRE_FIN) };
   }, [r, carte.data]);
+  // Ouverture : tous les tracés de l'année, sur une carte plein écran qui va de lieu en lieu
+  const tournee = useMemo(() => (r && carte.data ? preparerTournee(carte.data, r.annee) : null), [r, carte.data]);
   const pages = useMemo(() => (r ? PAGES.filter((p) => !p.si || p.si(r)) : []), [r]);
   const n = pages.length;
 
@@ -639,7 +664,7 @@ export default function RecapStories({ annee, musique, onFermer }) {
   const [son, setSon] = useState(() => !!musique?.active);
   const [envoi, setEnvoi] = useState(false);
   const cadre = useRef(null), barre = useRef(null), appui = useRef(null);
-  const pause = useRef(false), tenu = useRef(false);
+  const pause = useRef(false), tenu = useRef(false), avanceRef = useRef(0);
   const aller = useCallback((k) => setI((v) => Math.max(0, Math.min(n - 1, v + k))), [n]);
   const tenir = useCallback((v) => { tenu.current = !!v; }, []);
 
@@ -647,18 +672,21 @@ export default function RecapStories({ annee, musique, onFermer }) {
   useEffect(() => {
     if (!pret || !n) return undefined;
     const fixe = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;   // pas de défilement automatique
+    const duree = pages[i]?.duree?.({ tournee }) || DUREE;
     let avance = 0, dernier = 0, image = 0;
+    avanceRef.current = fixe ? 1 : 0;
     const boucle = (ts) => {
       const d = dernier ? Math.min(100, ts - dernier) : 0;
       dernier = ts;
-      if (!fixe && !pause.current && !tenu.current && !document.hidden) avance = Math.min(1, avance + d / DUREE);
+      if (!fixe && !pause.current && !tenu.current && !document.hidden) avance = Math.min(1, avance + d / duree);
+      if (!fixe) avanceRef.current = avance;
       if (barre.current) barre.current.style.width = `${(fixe ? 1 : avance) * 100}%`;
       if (avance >= 1 && i < n - 1) { setI(i + 1); return; }
       image = requestAnimationFrame(boucle);
     };
     image = requestAnimationFrame(boucle);
     return () => cancelAnimationFrame(image);
-  }, [i, n, pret]);
+  }, [i, n, pret, pages, tournee]);
 
   useEffect(() => {
     const touche = (ev) => {
@@ -750,10 +778,13 @@ export default function RecapStories({ annee, musique, onFermer }) {
   const voirBilan = () => { onFermer(); naviguer(`/bilan?annee=${r?.annee ?? annee}`); };
 
   const Page = pages[i]?.Page;
+  const surCarte = pret && pages[i]?.cle === "ouverture" && !!tournee;
   return createPortal(
     <div ref={cadre} tabIndex={-1} role="dialog" aria-modal="true" aria-label={nom}
-      className="recap no-print fixed inset-0 z-[60] bg-fond text-label select-none outline-none" style={{ WebkitTouchCallout: "none" }}>
-      <div className="mx-auto h-full w-full max-w-[430px] flex flex-col" style={{ paddingTop: "calc(var(--haut-lisible) + 10px)" }}>
+      className={clsx("recap no-print fixed inset-0 z-[60] bg-fond text-label select-none outline-none", surCarte && "dark")}
+      style={{ WebkitTouchCallout: "none" }}>
+      {surCarte && <RecapCarte prep={tournee} avance={avanceRef} duree={pages[i].duree({ tournee })} tenir={tenir} />}
+      <div className="relative mx-auto h-full w-full max-w-[430px] flex flex-col" style={{ paddingTop: "calc(var(--haut-lisible) + 10px)" }}>
         <div className="px-[18px]">
           <div className="flex gap-[3px]" aria-hidden="true">
             {(n ? pages : [{ cle: "attente" }]).map((p, k) => (
@@ -799,7 +830,7 @@ export default function RecapStories({ annee, musique, onFermer }) {
           ) : (
             <div key={pages[i].cle} className="recap-page absolute inset-0 overflow-y-auto px-[18px] pt-4"
               style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 26px)" }}>
-              <Page r={r} nom={nom} traces={traces}silhouette={user?.sexe === "F" ? "femme" : "homme"} tenir={tenir}
+              <Page r={r} nom={nom} traces={traces} tournee={tournee} silhouette={user?.sexe === "F" ? "femme" : "homme"} tenir={tenir}
                 enregistrer={enregistrer} envoi={envoi} voirBilan={voirBilan} />
             </div>
           )}
