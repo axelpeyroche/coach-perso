@@ -30,7 +30,7 @@ DERIVE_MIN_MIN = 40      # durée minimale d'une sortie pour mesurer la dérive 
 CORREL_MIN = 8           # points minimum pour calculer une corrélation
 EFFORTS = [("1 km", 1000), ("5 km", 5000), ("10 km", 10000), ("Semi", 21097.5)]
 DUREES_EFFORTS = [1, 3, 5, 10, 20, 30, 60]    # minutes : meilleure distance couverte sur chaque durée
-VERSION_EFFORTS = 3
+VERSION_EFFORTS = 4
 DUREES_SECONDES = [10, 20, 30, 120, 5400, 7200, 10800]   # complètent DUREES_EFFORTS pour la courbe allure–durée
 DUREES_VAM = [5, 10, 20, 30, 60]              # minutes : meilleure montée (m/h) sur chaque durée
 VITESSE_SPRINT_MAX = 9.5                      # m/s (34 km/h) : au-delà sur 10 à 30 s, c'est le GPS
@@ -356,7 +356,7 @@ def meilleurs_efforts(points: list[list]) -> dict:
         pentes = _pentes(points, cumul, temps)
         if pentes:
             res["pentes"] = pentes
-        dmoins = cs.denivele_positif([-a for _, a in alt])
+        dmoins = cs.denivele_trace(points, descente=True)
         if dmoins is not None:
             res["dmoins"] = int(dmoins)
     return res

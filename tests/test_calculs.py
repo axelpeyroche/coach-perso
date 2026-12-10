@@ -202,3 +202,35 @@ def test_deroule_amrap_et_test_max_dans_l_export():
                   "exercices": [{"nom": "Pompes", "reps": "10"}, {"nom": "Squats", "reps": "15"}]}]}
     assert cs.texte_deroule(d) == ("Séance guidée 25 min · Tractions max 11 reps ; "
                                    "AMRAP 10 min (10 Pompes, 15 Squats) : 4 tours + 7 reps (dur)")
+
+
+# ── Dénivelé d'une trace ────────────────────────────────────────────────────
+
+def _trace_relief(bruit_m, seed=3):
+    """Aller-retour de 20 km sur une bosse de 300 m (D+ réel 600 m), un point tous les 10 m,
+    altitude bruitée comme celle d'un GPS de téléphone (bruit_m d'écart type, un peu corrélé)."""
+    import math
+    import random
+    rnd, pts, b = random.Random(seed), [], 0.0
+    for k in range(2001):
+        x = k * 10.0
+        alt = 500 + 150 * (1 - math.cos(2 * math.pi * x / 10000))
+        b = 0.6 * b + rnd.gauss(0, bruit_m)
+        pts.append([45 + x / 111_320, 5.0, alt + b])
+    return pts
+
+
+def test_denivele_trace_gps_bruite():
+    import carnet_service as cs
+    brut = cs.denivele_positif([p[2] for p in _trace_relief(2.5)])
+    lisse = cs.denivele_trace(_trace_relief(2.5))
+    assert brut > 900                      # au seuil de 3 m, le bruit du GPS gonfle le D+
+    assert 540 <= lisse <= 660             # lissé : au plus 10 % du vrai D+ (600 m)
+    assert 540 <= cs.denivele_trace(_trace_relief(2.5), descente=True) <= 660
+
+
+def test_denivele_trace_barometrique_inchange():
+    import carnet_service as cs
+    pts = _trace_relief(0.0)
+    assert cs.denivele_trace(pts) == cs.denivele_positif([p[2] for p in pts])
+    assert cs.denivele_trace([[45, 5, None], [45.001, 5, None]]) is None

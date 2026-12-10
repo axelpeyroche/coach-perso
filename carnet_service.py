@@ -1329,6 +1329,42 @@ def denivele_positif(altitudes: list[float], seuil: float = 3.0) -> Optional[int
     return round(total)
 
 
+DPLUS_VERSION = 2          # version du calcul du D+ des tracés : en la changeant, les tracés sont recalculés
+LISSAGE_ALT_M = 50         # altitude moyennée sur ±50 m de parcours quand elle est bruitée
+BRUIT_ALT = 1.10           # au-delà de 10 % d'écart entre brut et lissé, l'altitude est jugée bruitée
+
+
+def denivele_trace(points: list, descente: bool = False) -> Optional[int]:
+    """D+ (ou D− avec `descente`) d'un tracé [[lat, lon, alt, …], …].
+    Une altitude barométrique est régulière : le D+ se compte tel quel. L'altitude GPS d'un téléphone
+    oscille de quelques mètres en permanence, et chaque oscillation compterait comme une montée
+    (une sortie de 810 m de D+ ressortait à près de 2 000 m) : dans ce cas l'altitude est d'abord
+    moyennée sur ±50 m de parcours. Le bruit se reconnaît à l'écart entre les deux calculs."""
+    dist, alts, cumul, prec = [], [], 0.0, None
+    for p in points:
+        if len(p) < 3 or not isinstance(p[2], (int, float)):
+            continue
+        if prec is not None:
+            cumul += _distance_m(prec, p)
+        prec = p
+        dist.append(cumul)
+        alts.append(-p[2] if descente else p[2])
+    brut = denivele_positif(alts)
+    if brut is None:
+        return None
+    lisses, a, b, somme, n = [], 0, 0, 0.0, len(alts)
+    for i in range(n):
+        while b < n and dist[b] - dist[i] <= LISSAGE_ALT_M:
+            somme += alts[b]
+            b += 1
+        while dist[i] - dist[a] > LISSAGE_ALT_M:
+            somme -= alts[a]
+            a += 1
+        lisses.append(somme / (b - a))
+    lisse = denivele_positif(lisses) or 0
+    return lisse if brut > BRUIT_ALT * lisse else brut
+
+
 def enregistrer_trace(db: Session, user_id: int, debut: datetime, points: list[list]) -> tuple[TraceGPS, bool]:
     """Crée ou remplace le tracé qui commence à `debut`. Retourne (tracé, créé ?)."""
     dist = sum(_distance_m(a, b) for a, b in zip(points, points[1:])) / 1000
@@ -1344,7 +1380,7 @@ def enregistrer_trace(db: Session, user_id: int, debut: datetime, points: list[l
     if cree:
         t = TraceGPS(utilisateur_id=user_id, debut=debut)
         db.add(t)
-    t.fin, t.distance_km, t.dplus_m = fin, round(dist, 3), denivele_positif(alts)
+    t.fin, t.distance_km, t.dplus_m, t.dplus_v = fin, round(dist, 3), denivele_trace(points), DPLUS_VERSION
     t.points = json.dumps(points, separators=(",", ":"))
     return t, cree
 
@@ -1387,7 +1423,20 @@ def rattacher_traces(db: Session, user_id: int) -> int:
 def aligner_dplus_traces(db: Session, user_id: int) -> int:
     """Le D+ d'une séance qui a un tracé est celui du tracé : le chiffre de la source
     (Intervals, export Santé) est souvent filtré ou lissé et sous-estime le dénivelé.
-    Un D+ corrigé à la main est gardé. Retourne le nombre de séances corrigées."""
+    Un D+ corrigé à la main est gardé. Retourne le nombre de séances corrigées.
+    Les tracés dont le D+ vient d'une ancienne version du calcul sont d'abord recalculés (par lots)."""
+    anciens = (db.query(TraceGPS)
+               .filter(TraceGPS.utilisateur_id == user_id,
+                       or_(TraceGPS.dplus_v.is_(None), TraceGPS.dplus_v != DPLUS_VERSION))
+               .order_by(TraceGPS.debut.desc()).limit(400).all())
+    for t in anciens:
+        try:
+            t.dplus_m = denivele_trace(json.loads(t.points or "[]"))
+        except (ValueError, TypeError):
+            pass
+        t.dplus_v = DPLUS_VERSION
+    if anciens:
+        db.flush()
     lignes = (db.query(Activite, TraceGPS.dplus_m)
               .join(TraceGPS, TraceGPS.activite_id == Activite.id)
               .filter(Activite.utilisateur_id == user_id, TraceGPS.dplus_m.isnot(None),

@@ -280,6 +280,7 @@ class TraceGPS(Base):
     fin: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     distance_km: Mapped[Optional[float]] = mapped_column(Float)
     dplus_m: Mapped[Optional[int]] = mapped_column(Integer)
+    dplus_v: Mapped[Optional[int]] = mapped_column(Integer)  # version du calcul du D+ (carnet_service.DPLUS_VERSION)
     points: Mapped[str] = mapped_column(Text, nullable=False)
 
 
