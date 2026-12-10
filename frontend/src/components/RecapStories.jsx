@@ -8,7 +8,7 @@ import { useAuth } from "../AuthContext";
 import { fmtDate, fmtDistance, fmtVitesse, nombre, sportInfo } from "../carnet";
 import { useVerrouDefilement } from "../navigation";
 import { STORY_CARTE, dessinerStory, partagerImage } from "../partageImage";
-import { cadrerTraces, cheminSvg, couleurTrace, dureeTournee, preparerTournee } from "../tracesRecap";
+import { cheminSvg, couleurTrace, dureeTournee, preparerTournee, vueEnsemble } from "../tracesRecap";
 import RecapCarte from "./RecapCarte";
 
 // Le corps 3D (three) ne se charge que si la page « Muscles » existe
@@ -18,7 +18,7 @@ const CorpsNiveaux = lazy(() => import("./CorpsNiveaux"));
 // Toucher à droite avance, à gauche recule, rester appuyé met en pause ; la croix referme.
 
 const DUREE = 6500;          // ms par page
-const CADRE_GRAND = [340, 360], CADRE_FIN = [316, 210];   // cadres des tracés à l'écran (ouverture, dernière page)
+const CADRE_FIN = [316, 230];   // cadre des tracés en dernière page (px)
 
 const BLEU = "rgb(var(--blue))", ORANGE = "rgb(var(--orange))", VERT = "rgb(var(--green))", ROUGE = "rgb(var(--red))",
   ROSE = "rgb(var(--pink))", INDIGO = "rgb(var(--indigo))", VIOLET = "rgb(var(--purple))";
@@ -140,33 +140,69 @@ const Chiffre = ({ v, k }) => (
   </div>
 );
 
-// Les tracés de l'année sur la photo satellite du coin, des plus anciens (pâles) aux plus récents (blancs),
-// qui se dessinent l'un après l'autre
+// L'encart occupe le coin en bas à droite : la mention de la photo passe à gauche
+const attributionAGauche = (vue) => !!vue.encart && vue.encart.x > vue.l / 2 && vue.encart.y > vue.h / 2;
+
+// Une vue fixe (tracesRecap.vueEnsemble) en SVG : photo satellite, tracés qui se dessinent, points des lieux
+function Plan({ vue, rayon = 4.5 }) {
+  const { l, h, tuiles, traits, points } = vue;
+  return (
+    <svg viewBox={`0 0 ${l} ${h}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      {tuiles.map((t) => (
+        <image key={t.url} href={t.url} x={t.x} y={t.y} width={t.cote} height={t.cote} preserveAspectRatio="none" />
+      ))}
+      <rect width={l} height={h} fill="#000" opacity="0.18" />
+      {traits.map((t, i) => (
+        <path key={t.sport} d={cheminSvg(t.lignes)} pathLength="1" className="recap-trace"
+          style={{ stroke: t.couleur, strokeWidth: 1.7, strokeOpacity: 0.95, animationDelay: `${0.2 + i * 0.25}s` }} />
+      ))}
+      {points.map((p, i) => (
+        <circle key={i} cx={p.x} cy={p.y} r={p.principal ? rayon * 1.3 : rayon} fill={p.couleur} stroke="#fff"
+          strokeWidth={rayon * 0.36} className="recap-point" />
+      ))}
+    </svg>
+  );
+}
+
+// Toute l'année sur la photo satellite, aux couleurs de l'ouverture ; quand des sorties ont eu lieu loin,
+// le lieu principal en grand et, en encart, la carte de tous les lieux
 function Traces({ vue, className }) {
   if (!vue) return null;
-  const { l, h, tuiles, groupes } = vue;
+  const { encart } = vue;
   return (
-    <div className={clsx("recap-satellite relative overflow-hidden rounded-[18px]", className)} style={{ aspectRatio: `${l} / ${h}` }}>
-      <svg viewBox={`0 0 ${l} ${h}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        {tuiles.map((t) => (
-          <image key={t.url} href={t.url} x={t.x} y={t.y} width={t.cote} height={t.cote} preserveAspectRatio="none" />
-        ))}
-        <rect width={l} height={h} fill="#000" opacity="0.22" />
-        {groupes.map((d, i) => (
-          <path key={i} d={d} pathLength="1" className="recap-trace"
-            style={{ stroke: `var(--mc-s${i + 1})`, strokeWidth: 1.6, strokeOpacity: i ? 0.95 : 0.75, animationDelay: `${0.3 + i * 0.4}s` }} />
-        ))}
-      </svg>
-      <span className="absolute right-2 bottom-1 text-[8px] text-white/60">Esri, Maxar, Earthstar Geographics</span>
+    <div className={clsx("recap-satellite relative overflow-hidden rounded-[18px]", className)} style={{ aspectRatio: `${vue.l} / ${vue.h}` }}>
+      <Plan vue={vue} />
+      {encart && (
+        <div className="recap-satellite absolute overflow-hidden rounded-[8px] ring-[1.5px] ring-white/85 shadow-lg"
+          style={{ left: `${(encart.x / vue.l) * 100}%`, top: `${(encart.y / vue.h) * 100}%`,
+            width: `${(encart.l / vue.l) * 100}%`, aspectRatio: `${encart.l} / ${encart.h}` }}>
+          <Plan vue={encart} rayon={3} />
+        </div>
+      )}
+      <span className={clsx("absolute bottom-1 text-[8px] text-white/60", attributionAGauche(vue) ? "left-2" : "right-2")}>
+        Esri, Maxar, Earthstar Geographics
+      </span>
     </div>
   );
 }
+
+// Légende des couleurs de tracés
+const Legende = ({ sports, className }) => (
+  <ul className={clsx("flex flex-wrap gap-x-3 gap-y-1", className)}>
+    {sports.map((s) => (
+      <li key={s.sport} className="flex items-center gap-1.5 text-[12px] font-medium">
+        <span className="w-3.5 h-[5px] rounded-full" style={{ background: couleurTrace(s.sport), boxShadow: "0 0 0 1px rgba(0,0,0,0.25)" }} />
+        {NOMS_SPORTS[s.sport] ?? "Autre"} <span className="text-label-2 tabular-nums">{s.nb}</span>
+      </li>
+    ))}
+  </ul>
+);
 
 // ── Pages ──────────────────────────────────────────────────────────────────
 const NOMS_SPORTS = { course: "Course", trail: "Trail", velo: "Vélo", marche: "Marche", randonnee: "Randonnée", natation: "Natation" };
 
 // Ouverture sur la carte : le texte se pose en bas, en blanc, sur le voile sombre de la carte plein écran
-function Ouverture({ r, nom, traces, tournee }) {
+function Ouverture({ r, nom, tournee }) {
   const t = r.totaux;
   if (tournee) {
     return (
@@ -191,7 +227,6 @@ function Ouverture({ r, nom, traces, tournee }) {
     <div className="flex flex-col min-h-full">
       <Sous>Du {jour(r.du)} au {jour(r.au)}</Sous>
       <div className="flex-1 flex flex-col justify-center py-4">
-        <Traces vue={traces?.grand} className="max-h-[52vh]" />
         <h2 className="text-[36px] font-medium leading-[1.1] mt-5">{nom}</h2>
         <p className="text-[15px] text-label-2 mt-2">
           {pl(t.nb, "séance")}, {pl(t.jours_actifs, "jour actif", "jours actifs")}, {pl(t.nb_sports, "sport")}.
@@ -577,7 +612,7 @@ function Coeur({ r }) {
   );
 }
 
-function Fin({ r, nom, traces, enregistrer, envoi, voirBilan }) {
+function Fin({ r, nom, traces, tournee, enregistrer, envoi, voirBilan }) {
   const t = r.totaux;
   const Trio = ({ v, k }) => (
     <div className="flex-1 min-w-0">
@@ -589,7 +624,8 @@ function Fin({ r, nom, traces, enregistrer, envoi, voirBilan }) {
     <>
       <Tete ico="fin" couleur={BLEU}>Dernière page</Tete>
       <Carte className="p-3.5">
-        <Traces vue={traces?.fin} className="rounded-[12px]" />
+        <Traces vue={traces} className="rounded-[12px]" />
+        {tournee && tournee.sports.length > 1 && <Legende sports={tournee.sports} className="mt-2" />}
         <p className="text-[20px] font-medium mt-2">{nom}</p>
         <p className="text-[12px] text-label-2">
           {[pl(t.nb, "séance"), pl(t.jours_actifs, "jour actif", "jours actifs"), t.nb_traces > 0 && pl(t.nb_traces, "tracé")].filter(Boolean).join(" · ")}
@@ -643,20 +679,11 @@ export default function RecapStories({ annee, musique, onFermer }) {
   const pret = !!r && !carte.isLoading;
   const nom = `Mon Carnet ${r?.annee ?? annee ?? ""}`.trim();
 
-  // Deux cadrages (grand à l'ouverture, plus bas en dernière page), tuiles fines sur un écran Retina
-  const traces = useMemo(() => {
-    if (!r || !carte.data) return null;
-    const finesse = Math.min(2, window.devicePixelRatio || 1);
-    const vue = ([l, h]) => {
-      const { lignes, tuiles } = cadrerTraces(carte.data, r.annee, l, h, { finesse });
-      if (!lignes.length) return null;
-      const n = Math.ceil(lignes.length / 4);
-      return { l, h, tuiles, groupes: [0, 1, 2, 3].map((k) => cheminSvg(lignes.slice(k * n, (k + 1) * n))).filter(Boolean) };
-    };
-    return { grand: vue(CADRE_GRAND), fin: vue(CADRE_FIN) };
-  }, [r, carte.data]);
   // Ouverture : tous les tracés de l'année, sur une carte plein écran qui va de lieu en lieu
   const tournee = useMemo(() => (r && carte.data ? preparerTournee(carte.data, r.annee) : null), [r, carte.data]);
+  // Dernière page : la même année en une image fixe, tuiles fines sur un écran Retina
+  const traces = useMemo(() => (tournee
+    ? vueEnsemble(tournee, CADRE_FIN[0], CADRE_FIN[1], { finesse: Math.min(2, window.devicePixelRatio || 1) }) : null), [tournee]);
   const pages = useMemo(() => (r ? PAGES.filter((p) => !p.si || p.si(r)) : []), [r]);
   const n = pages.length;
 
@@ -753,12 +780,14 @@ export default function RecapStories({ annee, musique, onFermer }) {
       titre: nom,
       sousTitre: [pl(t.nb, "séance"), pl(t.jours_actifs, "jour actif", "jours actifs"), pl(t.nb_sports, "sport")].join(" · "),
       pastille: t.nb_traces > 0 ? pl(t.nb_traces, "tracé") : null,
-      carte: carte.data ? cadrerTraces(carte.data, r.annee, STORY_CARTE.largeur, STORY_CARTE.hauteur) : null,
+      carte: tournee ? vueEnsemble(tournee, STORY_CARTE.largeur, STORY_CARTE.hauteur, { marge: 0.06 }) : null,
+      legende: tournee && tournee.sports.length > 1
+        ? tournee.sports.map((s) => ({ couleur: couleurTrace(s.sport), texte: NOMS_SPORTS[s.sport] ?? "Autre", nb: s.nb })) : [],
       chiffres: [[heures(t.duree_sec), "en mouvement"], [fmtDistance(t.km, 0), "parcourus"], [`${entier(t.dplus_m)} m`, "de D+"]],
       titreBarres: "Heures par mois",
       barres: heuresMois.map((v, k) => ({ v, label: INITIALES[k], fort: k === fort })),
     });
-  }, [r, nom, carte.data]);
+  }, [r, nom, tournee]);
   useEffect(() => { story.current = null; }, [preparerStory]);
   useEffect(() => {
     if (pages[i]?.cle === "fin" && !story.current) story.current = preparerStory().catch(() => null);

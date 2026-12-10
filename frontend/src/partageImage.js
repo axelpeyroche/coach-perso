@@ -79,9 +79,9 @@ export function dessinerCarte({ surtitre, valeur, unite, comp, tuiles = [], barr
 
 // Image au format story (1080 × 1920) du récap de l'année : la carte des tracés, trois chiffres, les heures par mois.
 // Le haut et le bas restent libres (boutons des réseaux). Toujours en clair, quel que soit le thème.
-// story = { titre, sousTitre, pastille, carte: { lignes: [[x, y, x, y…]…], tuiles: [{ url, x, y, cote }] } cadrée sur STORY_CARTE,
-//           chiffres: [[valeur, libellé] × 3], titreBarres, barres: [{ v, label, fort }] }
-export const STORY_CARTE = { largeur: 960, hauteur: 690 };
+// story = { titre, sousTitre, pastille, carte: vueEnsemble(…) cadrée sur STORY_CARTE ({ tuiles, traits, points }),
+//           legende: [{ couleur, texte, nb }], chiffres: [[valeur, libellé] × 3], titreBarres, barres: [{ v, label, fort }] }
+export const STORY_CARTE = { largeur: 960, hauteur: 650 };
 
 // Tuiles satellite chargées en CORS (sinon le canvas ne pourrait plus être exporté) ; une tuile en échec reste vide
 function chargerTuiles(tuiles, delai = 8000) {
@@ -97,15 +97,58 @@ function chargerTuiles(tuiles, delai = 8000) {
 }
 
 export async function dessinerStory({ carte, ...story }) {
-  const images = carte?.lignes?.length ? (await chargerTuiles(carte.tuiles || [])).filter(Boolean) : [];
+  const charger = async (vue) => (vue ? (await chargerTuiles(vue.tuiles || [])).filter(Boolean) : []);
+  const [images, imagesEncart] = carte?.traits?.length ? await Promise.all([charger(carte), charger(carte.encart)]) : [[], []];
   try {
-    return await dessinerStoryAvec(story, carte?.lignes || [], images);
+    return await dessinerStoryAvec(story, carte, images, imagesEncart);
   } catch {
-    return dessinerStoryAvec(story, carte?.lignes || [], []);   // canvas refusé à l'export : sans la photo
+    return dessinerStoryAvec(story, carte, [], []);   // canvas refusé à l'export : sans la photo
   }
 }
 
-function dessinerStoryAvec({ titre, sousTitre, pastille, chiffres = [], titreBarres, barres = [] }, lignes, images) {
+// Une vue fixe (tracesRecap.vueEnsemble) dans un cadre arrondi posé en (x, y) : photo, tracés cernés d'ombre, lieux
+function dessinerVue(g, vue, images, x, y, { arrondi, epais, rayon }) {
+  const { l, h } = vue;
+  g.save();
+  g.beginPath();
+  g.roundRect(x, y, l, h, arrondi);
+  g.clip();
+  g.fillStyle = "#1C1C1E";
+  g.fillRect(x, y, l, h);
+  g.translate(x, y);
+  for (const t of images) g.drawImage(t.img, t.x, t.y, t.cote, t.cote);
+  g.fillStyle = "rgba(0, 0, 0, 0.18)";
+  g.fillRect(0, 0, l, h);
+  g.lineCap = g.lineJoin = "round";
+  const chemins = vue.traits.map((t) => {
+    const p = new Path2D();
+    for (const li of t.lignes) {
+      p.moveTo(li[0], li[1]);
+      for (let i = 2; i < li.length; i += 2) p.lineTo(li[i], li[i + 1]);
+    }
+    return [t.couleur, p];
+  });
+  g.strokeStyle = "rgba(0, 0, 0, 0.5)";        // liseré sombre : le trait reste lisible sur la photo
+  g.lineWidth = epais + 3.5;
+  for (const [, p] of chemins) g.stroke(p);
+  g.globalAlpha = 0.95;
+  g.lineWidth = epais;
+  for (const [couleur, p] of chemins) { g.strokeStyle = couleur; g.stroke(p); }
+  g.globalAlpha = 1;
+  for (const pt of vue.points || []) {
+    const r = pt.principal ? rayon * 1.3 : rayon;
+    g.beginPath();
+    g.arc(pt.x, pt.y, r, 0, 2 * Math.PI);
+    g.fillStyle = pt.couleur;
+    g.fill();
+    g.lineWidth = r * 0.36;
+    g.strokeStyle = "#fff";
+    g.stroke();
+  }
+  g.restore();
+}
+
+function dessinerStoryAvec({ titre, sousTitre, pastille, legende = [], chiffres = [], titreBarres, barres = [] }, carte, images, imagesEncart) {
   const L = 1080, H = 1920, c = document.createElement("canvas");
   c.width = L;
   c.height = H;
@@ -122,37 +165,31 @@ function dessinerStoryAvec({ titre, sousTitre, pastille, chiffres = [], titreBar
     g.fillText(sousTitre, 62, 420);
   }
 
-  // Les tracés sur la photo satellite du coin, dans un cadre arrondi : les passages répétés éclaircissent le trait
+  // Tous les tracés de l'année sur la photo satellite, chaque sport dans sa couleur, dans un cadre arrondi
   const ox = 60, oy = 460, { largeur: cl, hauteur: chc } = STORY_CARTE;
-  if (lignes.length) {
+  const traits = carte?.traits || [];
+  if (traits.length) {
+    dessinerVue(g, carte, images, ox, oy, { arrondi: 48, epais: 4.5, rayon: 13 });
+    if (carte.encart) {                          // la carte de tous les lieux de l'année, en bas à gauche
+      const e = carte.encart, ex = ox + e.x, ey = oy + e.y;
+      g.save();
+      g.shadowColor = "rgba(0, 0, 0, 0.45)";
+      g.shadowBlur = 24;
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.roundRect(ex - 4, ey - 4, e.l + 8, e.h + 8, 24);
+      g.fill();
+      g.restore();
+      dessinerVue(g, e, imagesEncart, ex, ey, { arrondi: 20, epais: 0, rayon: 9 });
+    }
     g.save();
-    g.beginPath();
-    g.roundRect(ox, oy, cl, chc, 48);
-    g.clip();
-    g.fillStyle = "#1C1C1E";
-    g.fillRect(ox, oy, cl, chc);
     g.translate(ox, oy);
-    for (const t of images) g.drawImage(t.img, t.x, t.y, t.cote, t.cote);
-    g.fillStyle = "rgba(0, 0, 0, 0.22)";
-    g.fillRect(0, 0, cl, chc);
-    g.lineCap = g.lineJoin = "round";
-    const tracer = (style, epaisseur) => {
-      g.strokeStyle = style;
-      g.lineWidth = epaisseur;
-      for (const l of lignes) {
-        g.beginPath();
-        g.moveTo(l[0], l[1]);
-        for (let i = 2; i < l.length; i += 2) g.lineTo(l[i], l[i + 1]);
-        g.stroke();
-      }
-    };
-    tracer("rgba(0, 0, 0, 0.35)", 7);          // liseré sombre : le trait reste lisible sur la photo
-    tracer("rgba(191, 224, 255, 0.55)", 4);
     if (images.length) {
       g.fillStyle = "rgba(255, 255, 255, 0.6)";
       g.font = police(18, 500);
-      g.textAlign = "right";
-      g.fillText("Esri, Maxar, Earthstar Geographics", cl - 24, chc - 18);
+      const aGauche = carte.encart && carte.encart.x > cl / 2 && carte.encart.y > chc / 2;
+      g.textAlign = aGauche ? "left" : "right";
+      g.fillText("Esri, Maxar, Earthstar Geographics", aGauche ? 24 : cl - 24, chc - 18);
       g.textAlign = "left";
     }
     g.restore();
@@ -168,8 +205,32 @@ function dessinerStoryAvec({ titre, sousTitre, pastille, chiffres = [], titreBar
     g.fillText(pastille, L - 84 - w + 24, oy + 65);
   }
 
+  // Légende des couleurs, sous la carte
+  let bas = oy + chc;
+  if (traits.length && legende.length) {
+    let x = 66, y = bas + 62;
+    g.font = police(30, 600);
+    for (const { couleur, texte, nb } of legende) {
+      const w1 = largeur(g, texte, police(30, 600)), w2 = largeur(g, String(nb), police(30, 500));
+      const w = 44 + w1 + 10 + w2;
+      if (x + w > L - 60) { x = 66; y += 50; }
+      g.fillStyle = couleur;
+      g.beginPath();
+      g.roundRect(x, y - 16, 32, 10, 5);
+      g.fill();
+      g.fillStyle = "#1C1C1E";
+      g.font = police(30, 600);
+      g.fillText(texte, x + 44, y);
+      g.fillStyle = "#8E8E93";
+      g.font = police(30, 500);
+      g.fillText(String(nb), x + 44 + w1 + 10, y);
+      x += w + 34;
+    }
+    bas = y + 8;
+  }
+
   // Carte blanche : trois chiffres, puis les barres
-  const cy = oy + STORY_CARTE.hauteur + 40, ch = barres.length ? 460 : 210;
+  const cy = bas + 40, ch = barres.length ? 460 : 210;
   g.fillStyle = "#fff";
   g.beginPath();
   g.roundRect(60, cy, L - 120, ch, 48);

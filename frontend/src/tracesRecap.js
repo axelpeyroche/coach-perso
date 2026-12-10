@@ -1,5 +1,5 @@
-// Tracés de l'année pour le récap : cadrés sur le terrain habituel, projetés comme les cartes de l'app
-// (Web Mercator) pour se poser sur les tuiles satellite, et réduits à des lignes en pixels.
+// Tracés de l'année pour le récap, projetés comme les cartes de l'app (Web Mercator) pour se poser sur les
+// tuiles satellite : la carte animée de l'ouverture et l'image fixe de la dernière page.
 import { decoderTraces } from "./passages";
 
 export const TUILES_SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -11,121 +11,6 @@ const merc = (lat, lon) => {
   const s = Math.sin(Math.max(-85, Math.min(85, lat)) * Math.PI / 180);
   return [(lon + 180) / 360, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)];
 };
-const quantile = (trie, q) => trie[Math.min(trie.length - 1, Math.max(0, Math.floor(q * trie.length)))];
-
-/**
- * Le « terrain habituel » : les départs qui se tiennent de proche en proche autour du coin le plus fréquenté.
- * Une sortie faite ailleurs (vacances, course loin de chez soi) écraserait tout le reste : elle reste hors cadre.
- */
-function terrainHabituel(departs, kmParUnite) {
-  const lien = 4 / kmParUnite;            // deux départs à moins de 4 km sont du même coin
-  const n = departs.length;
-  const proches = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= lien;
-  let coeur = 0, meilleur = -1;
-  for (let i = 0; i < n; i++) {
-    let v = 0;
-    for (let j = 0; j < n; j++) if (proches(departs[i], departs[j])) v++;
-    if (v > meilleur) { meilleur = v; coeur = i; }
-  }
-  const garde = new Array(n).fill(false);
-  const file = [coeur];
-  garde[coeur] = true;
-  while (file.length) {
-    const i = file.pop();
-    for (let j = 0; j < n; j++) {
-      if (!garde[j] && proches(departs[i], departs[j])) { garde[j] = true; file.push(j); }
-    }
-  }
-  return garde;
-}
-
-/**
- * carte : réponse de /api/traces/carte ; annee : seuls ses tracés sont gardés.
- * largeur × hauteur : cadre en pixels ; finesse : densité de l'écran (tuiles plus détaillées si > 1).
- * Renvoie { lignes: [[x, y, x, y…]…] dans l'ordre des dates, tuiles: [{ url, x, y, cote }] }.
- */
-export function cadrerTraces(carte, annee, largeur, hauteur, { finesse = 1 } = {}) {
-  const vide = { lignes: [], tuiles: [] };
-  if (!carte?.traces?.length) return vide;
-  const ordre = carte.meta.map((m, i) => [m, i]).filter(([m]) => m[2] === annee)
-    .sort((a, b) => String(a[0][4]).localeCompare(String(b[0][4])));
-  if (!ordre.length) return vide;
-  const traces = decoderTraces(ordre.map(([, i]) => carte.traces[i])).filter((t) => t.lat.length > 1)
-    .map((t) => Array.from(t.lat, (la, i) => merc(la, t.lon[i])));   // lat/lon sont des Float64Array
-  if (!traces.length) return vide;
-
-  // Échelle km ↔ Mercator prise à la latitude des sorties (assez juste pour quelques dizaines de km)
-  const yMilieu = traces[0][0][1];
-  const latMilieu = Math.atan(Math.sinh(Math.PI * (1 - 2 * yMilieu))) * 180 / Math.PI;
-  const kmParUnite = TERRE_KM * Math.cos(latMilieu * Math.PI / 180);
-  const garde = terrainHabituel(traces.map((t) => t[0]), kmParUnite);
-  const gardes = traces.filter((_, i) => garde[i]);
-
-  // Cadre : l'essentiel des points (les grandes boucles peuvent déborder du bord), au moins 3 km de côté
-  const xs = [], ys = [];
-  for (const t of gardes) for (let i = 0; i < t.length; i += 3) { xs.push(t[i][0]); ys.push(t[i][1]); }
-  xs.sort((a, b) => a - b);
-  ys.sort((a, b) => a - b);
-  const minimum = 3 / kmParUnite;
-  let x0 = quantile(xs, 0.03), x1 = quantile(xs, 0.97), y0 = quantile(ys, 0.03), y1 = quantile(ys, 0.97);
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const lx = Math.max(minimum, (x1 - x0) * 1.08), ly = Math.max(minimum, (y1 - y0) * 1.08);
-  const e = Math.min(largeur / lx, hauteur / ly);          // pixels par unité de Mercator
-  const ox = cx - largeur / (2 * e), oy = cy - hauteur / (2 * e);
-
-  // Tuiles satellite : le niveau dont la taille colle à l'échelle, un cran plus fin sur un écran dense
-  const zoomExact = Math.log2(e / 256);
-  let z = Math.max(2, Math.min(18, Math.round(zoomExact + Math.log2(Math.max(1, finesse)))));
-  const plage = (zz) => {
-    const n = 2 ** zz;
-    return [Math.floor(ox * n), Math.floor((ox + largeur / e) * n), Math.floor(oy * n), Math.floor((oy + hauteur / e) * n)];
-  };
-  let [tx0, tx1, ty0, ty1] = plage(z);
-  while (z > 2 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > MAX_TUILES) [tx0, tx1, ty0, ty1] = plage(--z);
-  const n = 2 ** z, cote = e / n, tuiles = [];
-  for (let ty = Math.max(0, ty0); ty <= Math.min(n - 1, ty1); ty++) {
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const x = ((tx % n) + n) % n;
-      tuiles.push({
-        url: TUILES_SATELLITE.replace("{z}", z).replace("{y}", ty).replace("{x}", x),
-        x: Math.round((tx / n - ox) * e * 10) / 10, y: Math.round((ty / n - oy) * e * 10) / 10,
-        cote: Math.round(cote * 10) / 10 + 0.5,   // un demi-pixel de recouvrement : pas de joint visible
-      });
-    }
-  }
-
-  // Lignes en pixels : un point tous les ~0,6 px ; ce qui sort franchement du cadre est coupé
-  const pas = Math.max(0.6, largeur / 500), mx = largeur * 0.1, my = hauteur * 0.1;
-  const saut = Math.max(largeur, hauteur) / 3;     // un bond pareil entre deux points est un raté du GPS
-  const dedans = (x, y) => x >= -mx && x <= largeur + mx && y >= -my && y <= hauteur + my;
-  const lignes = [];
-  for (const t of gardes) {
-    let ligne = [], px = NaN, py = NaN, avant = false;
-    for (let i = 0; i < t.length; i++) {
-      const x = (t[i][0] - ox) * e, y = (t[i][1] - oy) * e;
-      const bond = Math.hypot(x - px, y - py) > saut;
-      if (bond) {                                     // on lève le crayon
-        if (ligne.length >= 4) lignes.push(ligne);
-        ligne = [];
-        avant = false;
-      }
-      const ici = dedans(x, y);
-      if (!ici && !avant) { px = x; py = y; continue; }
-      // On rentre dans le cadre : le trait part du dernier point dehors (sauf après un raté du GPS)
-      if (ici && !avant && i && !bond && Number.isFinite(px)) ligne.push(Math.round(px * 10) / 10, Math.round(py * 10) / 10);
-      if (i && i < t.length - 1 && ici && avant && Math.hypot(x - px, y - py) < pas) continue;
-      ligne.push(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
-      px = x; py = y; avant = ici;
-      if (!ici) {                                   // la ligne sort : on la ferme
-        if (ligne.length >= 4) lignes.push(ligne);
-        ligne = [];
-      }
-    }
-    if (ligne.length >= 4) lignes.push(ligne);
-  }
-  return { lignes, tuiles };
-}
-
 // Lignes → attribut « d » d'un seul chemin SVG
 export function cheminSvg(lignes) {
   let d = "";
@@ -373,4 +258,101 @@ export function etatTournee(sc, t) {
 export function projecteur(cam, largeur, hauteur) {
   const m = MONDE * 2 ** cam.z;
   return { k: m, ox: largeur / 2 - cam.x * m, oy: hauteur / 2 - cam.y * m };
+}
+
+/**
+ * Image fixe d'un cadre (boîte Mercator) : tuiles satellite, tracés aux couleurs des sports, points sur les lieux.
+ * largeur × hauteur : cadre en pixels ; finesse : densité de l'écran (tuiles plus détaillées si > 1) ;
+ * traits : dessiner les tracés ; points : « petits » (lieux trop petits pour qu'on voie leurs tracés), « tous » ou « aucun ».
+ * Renvoie { l, h, tuiles: [{ url, x, y, cote }], traits: [{ sport, couleur, lignes: [[x, y, x, y…]…] }]
+ * (le sport le plus pratiqué dessous), points: [{ x, y, couleur, principal }] }.
+ */
+function vueFixe(prep, boite, largeur, hauteur, { finesse = 1, marge = 0.07, traits: avecTraits = true, points: quels = "petits" } = {}) {
+  const m = Math.round(Math.min(largeur, hauteur) * marge);
+  const cam = cameraPour(boite, largeur, hauteur, { haut: m, bas: m, cote: m });
+  const { k, ox, oy } = projecteur(cam, largeur, hauteur);
+
+  // Tuiles de 256 px : le niveau qui colle à l'échelle, un cran plus fin sur un écran dense
+  let z = Math.max(1, Math.min(18, Math.round(Math.log2(k / 256) + Math.log2(Math.max(1, finesse)))));
+  const plage = (zz) => {
+    const n = 2 ** zz;
+    return [Math.floor((-ox / k) * n), Math.floor(((largeur - ox) / k) * n), Math.floor((-oy / k) * n), Math.floor(((hauteur - oy) / k) * n)];
+  };
+  let [tx0, tx1, ty0, ty1] = plage(z);
+  while (z > 1 && (tx1 - tx0 + 1) * (ty1 - ty0 + 1) > MAX_TUILES) [tx0, tx1, ty0, ty1] = plage(--z);
+  const n = 2 ** z, cote = k / n, tuiles = [];
+  for (let ty = Math.max(0, ty0); ty <= Math.min(n - 1, ty1); ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      tuiles.push({
+        url: TUILES_SATELLITE.replace("{z}", z).replace("{y}", ty).replace("{x}", ((tx % n) + n) % n),
+        x: Math.round(((tx / n) * k + ox) * 10) / 10, y: Math.round(((ty / n) * k + oy) * 10) / 10,
+        cote: Math.round(cote * 10) / 10 + 0.5,   // un demi-pixel de recouvrement : pas de joint visible
+      });
+    }
+  }
+
+  // Lignes en pixels, groupées par sport ; un point à moins d'un pixel et demi du précédent ne sert à rien,
+  // un morceau qui ne passe pas par le cadre non plus
+  const parSport = new Map();
+  if (avecTraits) {
+    const [bx0, by0, bx1, by1] = [-ox / k, -oy / k, (largeur - ox) / k, (hauteur - oy) / k];
+    for (const j of prep.ordre) {
+      const tr = prep.traces[j];
+      const [x0, y0, x1, y1] = tr.boite;
+      if (x1 < bx0 || x0 > bx1 || y1 < by0 || y0 > by1) continue;
+      if (!parSport.has(tr.sport)) parSport.set(tr.sport, []);
+      const lignes = parSport.get(tr.sport);
+      for (const mc of tr.morceaux) {
+        let px = mc[0] * k + ox, py = mc[1] * k + oy;
+        const l = [Math.round(px * 10) / 10, Math.round(py * 10) / 10];
+        for (let i = 2; i < mc.length; i += 2) {
+          const x = mc[i] * k + ox, y = mc[i + 1] * k + oy;
+          if (i < mc.length - 2 && Math.abs(x - px) + Math.abs(y - py) < 1.4) continue;
+          l.push(Math.round(x * 10) / 10, Math.round(y * 10) / 10);
+          px = x; py = y;
+        }
+        if (l.length >= 4) lignes.push(l);
+      }
+    }
+  }
+  const rang = new Map(prep.sports.map((sp, i) => [sp.sport, i]));
+  const traits = [...parSport].sort((a, b) => (rang.get(a[0]) ?? 99) - (rang.get(b[0]) ?? 99))
+    .map(([sport, lignes]) => ({ sport, couleur: couleurTrace(sport), lignes })).filter((t) => t.lignes.length);
+
+  const seuil = Math.max(10, Math.min(largeur, hauteur) * 0.05), points = [];
+  for (const lieu of quels === "aucun" ? [] : prep.lieux) {
+    const [x0, y0, x1, y1] = lieu.boite;
+    if (quels !== "tous" && (x1 - x0) * k > seuil && (y1 - y0) * k > seuil) continue;
+    points.push({ x: ((x0 + x1) / 2) * k + ox, y: ((y0 + y1) / 2) * k + oy, principal: lieu === prep.principal,
+      couleur: couleurTrace(prep.traces[lieu.membres[0]].sport) });
+  }
+  return { l: largeur, h: hauteur, tuiles, traits, points };
+}
+
+/**
+ * Toute l'année en une image fixe (dernière page, image à partager). Si tout tient dans le cadre en restant
+ * lisible : la vue d'ensemble, comme à la fin de l'ouverture. Sinon (sorties loin de chez soi) : le lieu principal
+ * en grand, et en encart la carte de tous les lieux de l'année (encart = vue de taille encart.l × encart.h).
+ */
+export function vueEnsemble(prep, largeur, hauteur, { finesse = 1, marge = 0.07 } = {}) {
+  if (!prep) return null;
+  const tout = vueFixe(prep, prep.boite, largeur, hauteur, { finesse, marge });
+  const [x0, y0, x1, y1] = prep.principal.boite, [bx0, by0, bx1, by1] = prep.boite;
+  const part = Math.max((x1 - x0) / Math.max(bx1 - bx0, 1e-9), (y1 - y0) / Math.max(by1 - by0, 1e-9));
+  if (prep.lieux.length < 2 || part >= 0.3) return tout;
+  const vue = vueFixe(prep, prep.principal.boite, largeur, hauteur, { finesse, marge, points: "aucun" });
+  const lE = Math.round(largeur * 0.34), hE = Math.round(lE * 0.78), pad = Math.round(largeur * 0.028);
+  // L'encart va dans le coin où il cache le moins de tracés (en haut à droite : la pastille de l'image partagée)
+  const coins = [[pad, hauteur - hE - pad], [largeur - lE - pad, hauteur - hE - pad], [pad, pad]];
+  const caches = coins.map(([cx, cy]) => {
+    let n = 0;
+    for (const t of vue.traits) for (const l of t.lignes) for (let i = 0; i < l.length; i += 2) {
+      if (l[i] >= cx && l[i] <= cx + lE && l[i + 1] >= cy && l[i + 1] <= cy + hE) n++;
+    }
+    return n;
+  });
+  const meilleur = caches.indexOf(Math.min(...caches));
+  vue.encart = { ...vueFixe(prep, prep.boite, lE, hE, { finesse, marge: 0.16, traits: false, points: "tous" }),
+    x: coins[meilleur][0], y: coins[meilleur][1] };
+  return vue;
 }
