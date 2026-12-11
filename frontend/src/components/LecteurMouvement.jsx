@@ -24,7 +24,8 @@ const LECTURE = "M8 5.5v13a1 1 0 0 0 1.5.86l10-6.5a1 1 0 0 0 0-1.72l-10-6.5A1 1 
 const ANGLE = "M12 4a8 8 0 1 1-7.4 5M4 4v5h5";
 const CENTRE = "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z";
 
-export default function LecteurMouvement({ nom, animation, onClose }) {
+// `bandeau` : rappel posé sous le titre (temps de repos de la séance en cours)
+export default function LecteurMouvement({ nom, animation, onClose, bandeau = null }) {
   const { user } = useAuth();
   const silhouette = user?.sexe === "F" ? "femme" : "homme";
   const boite = useRef(null);
@@ -76,6 +77,7 @@ export default function LecteurMouvement({ nom, animation, onClose }) {
           <h2 className="flex-1 min-w-0 text-center text-[16px] font-semibold truncate">{nom}</h2>
           <Rond className="pointer-events-auto" onClick={() => scene.current?.recentrer()} aria-label="Recentrer la vue"><Icone d={CENTRE} /></Rond>
         </div>
+        {bandeau && <div className="max-w-[560px] mx-auto mt-3">{bandeau}</div>}
         <p className="mt-3 text-center text-[14px] font-medium min-h-5" style={{ color: ROSE }} aria-live="polite">{erreur ? "Impossible d'afficher le mouvement" : phase}</p>
       </div>
 

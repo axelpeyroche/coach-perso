@@ -117,8 +117,25 @@ export function Bouton({ couleur = VIOLET, sombre = false, className, children, 
   );
 }
 
-export function Ensuite({ titre, detail }) {
+export function Ensuite({ titre, detail, onClick }) {
   if (!titre) return null;
+  // Bloc de plusieurs exercices : l'encart s'ouvre sur leur liste
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} aria-haspopup="dialog"
+        className="w-full text-left rounded-[14px] bg-[#1c1c1e] px-4 py-3 flex items-center gap-3 ring-[1.5px] ring-inset active:scale-[0.98] transition-transform"
+        style={{ "--tw-ring-color": "rgba(48,209,88,.55)" }}>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-white/30">Ensuite</span>
+          <span className="block text-[15px] font-semibold truncate">{titre}</span>
+          {detail && <span className="block text-[13px] text-white/60 truncate">{detail}</span>}
+        </span>
+        <span className="shrink-0 flex items-center gap-0.5 text-[13px] font-semibold text-white/60">
+          Voir<svg viewBox="0 0 8 14" className="w-2 h-3" aria-hidden><path d="M1.5 1.5L6.5 7l-5 5.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+      </button>
+    );
+  }
   return (
     <div className="rounded-[14px] bg-[#1c1c1e] px-4 py-3 flex items-center justify-between gap-3">
       <div className="min-w-0">
@@ -126,6 +143,24 @@ export function Ensuite({ titre, detail }) {
         <p className="text-[15px] font-semibold truncate">{titre}</p>
       </div>
       {detail && <span className="font-rounded text-[15px] font-semibold text-white/60 shrink-0">{detail}</span>}
+    </div>
+  );
+}
+
+// Temps de repos en ligne (fenêtre des exercices, lecteur 3D) : chiffres et barre qui se vide
+export function BarreRepos({ reste, total, titre, compact = false }) {
+  const part = total ? Math.min(1, Math.max(0, reste / total)) : 0;
+  return (
+    <div role="timer" aria-label={`${titre} : ${fmtChrono(Math.ceil(reste))} sur ${fmtChrono(total)}`}
+      className={compact ? "rounded-[14px] bg-black/55 px-3.5 py-2.5" : undefined}>
+      <div className="flex items-baseline gap-2">
+        {compact && <span className="flex-1 text-[12px] font-semibold uppercase tracking-[0.06em]" style={{ color: VERT }}>{titre}</span>}
+        <span className={clsx("font-rounded font-bold leading-none tracking-[-0.03em] chiffres", compact ? "text-[22px]" : "text-[44px] lg:text-[52px]")}>{fmtChrono(Math.ceil(reste))}</span>
+        <span className="text-[13px] text-white/60">sur {fmtChrono(total)}</span>
+      </div>
+      <div className={clsx("rounded-full bg-[#2c2c2e] overflow-hidden", compact ? "mt-2 h-1" : "mt-3 h-1.5")}>
+        <div className="h-full rounded-full" style={{ width: `${part * 100}%`, background: VERT, transition: "width 0.25s linear" }} />
+      </div>
     </div>
   );
 }
@@ -202,12 +237,20 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   });
   const [now, setNow] = useState(Date.now());
   const [menu, setMenu] = useState(false);
+  // Fenêtre des exercices du bloc suivant, ouverte depuis l'encart « Ensuite » pendant un repos
+  const [blocVu, setBlocVu] = useState(false);
+  const blocVuRef = useRef(false);
+  blocVuRef.current = blocVu;
+  const glisse = useRef(null);
+  const [decale, setDecale] = useState(0);
   const [goJusqua, setGoJusqua] = useState(0);
   const dernierBip = useRef(null);
   const sp = useSpotify();
   const musique = <BandeauSpotify sp={sp} />;
 
   useEffect(() => { ecrire(s.id, etat); }, [s.id, etat]);
+  // Fin du repos (ou repos passé) : la fenêtre se ferme
+  useEffect(() => { setBlocVu(false); setDecale(0); }, [etat.idx]);
   useEffect(() => {
     prechargerSon();
     const t = setInterval(() => setNow(Date.now()), 200);
@@ -382,13 +425,20 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   principaleRef.current = principale;
   useEffect(() => {
     const touche = (ev) => {
+      // Échap est pris ici en premier (phase de capture) : sinon la feuille du Plan qui contient la séance se fermait avec
+      if (ev.key === "Escape") {
+        ev.stopPropagation();
+        if (mouvementRef.current != null) setMouvement(null);
+        else if (blocVuRef.current) setBlocVu(false);
+        else if (!spDeplie.current) setMenu((m) => !m);
+        return;
+      }
       if (ev.target.closest?.("textarea, input, [aria-label='Lecteur Spotify']") || spDeplie.current || mouvementRef.current != null) return;
       if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); debloquerSon(); principaleRef.current?.(); }
       if (ev.key === "ArrowRight" && etapes[etat.idx]?.type === "repos") { ev.preventDefault(); suivant(); }
-      if (ev.key === "Escape") setMenu((m) => !m);
     };
-    window.addEventListener("keydown", touche);
-    return () => window.removeEventListener("keydown", touche);
+    window.addEventListener("keydown", touche, true);
+    return () => window.removeEventListener("keydown", touche, true);
   }, [etat.idx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Avancement : un segment par exercice
@@ -442,6 +492,47 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     return [null];
   }
   const [ensTitre, ensDetail] = ensuite();
+
+  // Exercices d'un bloc (EMOM en alternance, circuit AMRAP) : pictogramme, reps, ▶︎ vers le mouvement en 3D.
+  // `min` : minute de l'EMOM ; `actif` : rang de la minute en cours ; `fond` : sur une fenêtre déjà grise
+  function listeBloc(lignes, { compact = false, actif = -1, fond = "#1c1c1e", className } = {}) {
+    return (
+      <ol className={clsx("rounded-[16px] divide-y divide-white/[0.08]", className)} style={{ background: fond }}>
+        {lignes.map(({ i, min }, r) => {
+          const e = i != null ? exercices[i] : null;
+          const voir = i != null && anims[i] ? () => setMouvement(i) : undefined;
+          const ici = r === actif;
+          return (
+            <li key={r} style={ici ? { background: "rgba(255,159,10,.14)" } : undefined} className="first:rounded-t-[16px] last:rounded-b-[16px]">
+              <button type="button" onClick={voir} disabled={!voir} aria-label={voir ? `Voir le mouvement : ${e.nom}` : undefined}
+                aria-current={ici ? "step" : undefined}
+                className={clsx("w-full text-left flex items-center gap-3 px-3.5 disabled:cursor-default", voir && "active:bg-white/[0.06] transition-colors", compact ? "py-2" : "py-3")}>
+                {min != null && <span className="w-11 shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] chiffres" style={{ color: ici ? ORANGE : "rgba(255,255,255,.3)" }}>min {min}</span>}
+                {e ? <Pictogramme traces={pictos[i]} className="w-6 h-6 shrink-0 text-white/60" /> : <span className="w-6 h-6 shrink-0" />}
+                <span className="flex-1 min-w-0">
+                  <span className={clsx("block text-[15px] lg:text-[17px] font-semibold truncate", !e && "text-white/60")}>{e ? e.nom : "Repos"}</span>
+                  {e && !compact && (e.charge || e.consigne) && <span className="block text-[13px] text-white/60 truncate">{[e.charge, e.consigne].filter(Boolean).join(" · ")}</span>}
+                </span>
+                {e && <span className="font-rounded text-[17px] lg:text-[19px] font-bold chiffres shrink-0">{e.reps ?? "?"}{e.unite ? <span className="ml-1 text-[13px] font-semibold text-white/60">{e.unite}</span> : null}</span>}
+                {voir && (
+                  <span aria-hidden className={clsx("shrink-0 rounded-full flex items-center justify-center", compact ? "w-7 h-7" : "w-8 h-8")}
+                    style={{ background: "rgba(175,82,222,.18)", color: "#D9A6F0" }}><Lecture className="w-2.5 h-3" /></span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    );
+  }
+
+  // Pendant un repos : bloc suivant de plusieurs exercices (EMOM en alternance ou AMRAP), consultable d'avance
+  const etSuiv = etapes[etat.idx + 1];
+  const blocSuivant = etape.type === "repos" && etSuiv && etSuiv.ks?.length >= 2
+    && ((etSuiv.type === "emom" && etSuiv.rotation) || etSuiv.type === "amrap") ? etSuiv : null;
+  const titreRepos = etape.avantEmom ? "Pause avant l'EMOM" : "Repos";
+  const barreRepos = (compact) => etape.type === "repos" && etat.minuteurTotal
+    ? <BarreRepos reste={reste} total={etat.minuteurTotal} titre={titreRepos} compact={compact} /> : null;
   const premier = exercices[0];
 
   let corps;
@@ -469,14 +560,14 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   } else if (etape.type === "repos") {
     corps = (
       <>
-        <Surtitre couleur={VERT}>{etape.avantEmom ? "Pause avant l'EMOM" : "Repos"}</Surtitre>
+        <Surtitre couleur={VERT}>{titreRepos}</Surtitre>
         <div className="flex-1" />
         <Anneau part={reste / etat.minuteurTotal} couleur={VERT}>
           <span className="font-rounded text-[56px] lg:text-[76px] font-bold leading-none tracking-[-0.03em] chiffres">{fmtChrono(Math.ceil(reste))}</span>
           <span className="mt-1.5 text-[13px] lg:text-[15px] text-white/60">sur {fmtChrono(etat.minuteurTotal)}</span>
         </Anneau>
         <div className="flex-1" />
-        <Ensuite titre={ensTitre} detail={ensDetail} />
+        <Ensuite titre={ensTitre} detail={ensDetail} onClick={blocSuivant ? () => setBlocVu(true) : undefined} />
         <div className="h-3" />
         {musique}
         <div className="flex gap-2.5">
@@ -496,34 +587,8 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     const iActif = enCours ? etape.rotation[actif] : null;
     const eActif = iActif != null ? exercices[iActif] : null;
     const tours = Math.round((etape.minutes / n) * 10) / 10;
-    const rotation = (
-      <ol className={clsx("rounded-[16px] bg-[#1c1c1e] divide-y divide-white/[0.08]", enCours ? "mt-4" : "mt-5")}>
-        {etape.rotation.map((i, r) => {
-          const e = i != null ? exercices[i] : null;
-          const voir = i != null && anims[i] ? () => setMouvement(i) : undefined;
-          const ici = r === actif;
-          return (
-            <li key={r} style={ici ? { background: "rgba(255,159,10,.14)" } : undefined} className="first:rounded-t-[16px] last:rounded-b-[16px]">
-              <button type="button" onClick={voir} disabled={!voir} aria-label={voir ? `Voir le mouvement : ${e.nom}` : undefined}
-                aria-current={ici ? "step" : undefined}
-                className={clsx("w-full text-left flex items-center gap-3 px-3.5 disabled:cursor-default", voir && "active:bg-white/[0.06] transition-colors", enCours ? "py-2" : "py-3")}>
-                <span className="w-11 shrink-0 text-[12px] font-semibold uppercase tracking-[0.04em] chiffres" style={{ color: ici ? ORANGE : "rgba(255,255,255,.3)" }}>min {r + 1}</span>
-                {e ? <Pictogramme traces={pictos[i]} className="w-6 h-6 shrink-0 text-white/60" /> : <span className="w-6 h-6 shrink-0" />}
-                <span className="flex-1 min-w-0">
-                  <span className={clsx("block text-[15px] lg:text-[17px] font-semibold truncate", !e && "text-white/60")}>{e ? e.nom : "Repos"}</span>
-                  {e && !enCours && (e.charge || e.consigne) && <span className="block text-[13px] text-white/60 truncate">{[e.charge, e.consigne].filter(Boolean).join(" · ")}</span>}
-                </span>
-                {e && <span className="font-rounded text-[17px] lg:text-[19px] font-bold chiffres shrink-0">{e.reps ?? "?"}{e.unite ? <span className="ml-1 text-[13px] font-semibold text-white/60">{e.unite}</span> : null}</span>}
-                {voir && (
-                  <span aria-hidden className={clsx("shrink-0 rounded-full flex items-center justify-center", enCours ? "w-7 h-7" : "w-8 h-8")}
-                    style={{ background: "rgba(175,82,222,.18)", color: "#D9A6F0" }}><Lecture className="w-2.5 h-3" /></span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    );
+    const rotation = listeBloc(etape.rotation.map((i, r) => ({ i, min: r + 1 })),
+      { compact: enCours, actif, className: enCours ? "mt-4" : "mt-5" });
     corps = enCours ? (
       <>
         <Surtitre couleur={eActif ? ORANGE : VERT}>Minute {minute} / {etape.minutes}</Surtitre>
@@ -594,31 +659,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     const total = etape.minutes * 60;
     const resteA = enCours ? Math.max(0, total - (now - etat.amrapDebut) / 1000) : total;
     // Le circuit, rappelé tout du long (pictogramme, reps, 3D avant de lancer)
-    const circuit = (
-      <ol className={clsx("rounded-[16px] bg-[#1c1c1e] divide-y divide-white/[0.08]", enCours ? "mt-4" : "mt-5")}>
-        {etape.ks.map((i) => {
-          const e = exercices[i];
-          const voir = anims[i] ? () => setMouvement(i) : undefined;
-          return (
-            <li key={i}>
-             <button type="button" onClick={voir} disabled={!voir} aria-label={voir ? `Voir le mouvement : ${e.nom}` : undefined}
-              className={clsx("w-full text-left flex items-center gap-3 px-3.5 disabled:cursor-default", voir && "active:bg-white/[0.06] transition-colors", enCours ? "py-2" : "py-3")}>
-              <Pictogramme traces={pictos[i]} className="w-6 h-6 shrink-0 text-white/60" />
-              <span className="flex-1 min-w-0">
-                <span className="block text-[15px] lg:text-[17px] font-semibold truncate">{e.nom}</span>
-                {!enCours && (e.charge || e.consigne) && <span className="block text-[13px] text-white/60 truncate">{[e.charge, e.consigne].filter(Boolean).join(" · ")}</span>}
-              </span>
-              <span className="font-rounded text-[17px] lg:text-[19px] font-bold chiffres shrink-0">{e.reps ?? "?"}{e.unite ? <span className="ml-1 text-[13px] font-semibold text-white/60">{e.unite}</span> : null}</span>
-              {voir && (
-                <span aria-hidden className={clsx("shrink-0 rounded-full flex items-center justify-center", enCours ? "w-7 h-7" : "w-8 h-8")}
-                  style={{ background: "rgba(175,82,222,.18)", color: "#D9A6F0" }}><Lecture className="w-2.5 h-3" /></span>
-              )}
-             </button>
-            </li>
-          );
-        })}
-      </ol>
-    );
+    const circuit = listeBloc(etape.ks.map((i) => ({ i })), { compact: enCours, className: enCours ? "mt-4" : "mt-5" });
     // Pendant le circuit : rien à toucher, juste le chrono et les exercices ; les tours se notent à la fin
     corps = enCours ? (
       <>
@@ -808,6 +849,52 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
           </div>
         )}
 
+        {/* Exercices du bloc suivant, pendant le repos : le temps reste affiché en barre */}
+        {blocVu && blocSuivant && (() => {
+          const n = blocSuivant.rotation?.length;
+          const tours = n ? Math.round((blocSuivant.minutes / n) * 10) / 10 : null;
+          const sousTitre = blocSuivant.type === "amrap"
+            ? `${blocSuivant.ks.length} exercices · le plus de tours possible`
+            : `${blocSuivant.ks.length} exercices en alternance${Number.isInteger(tours) ? ` · ${tours} tours` : ""}`;
+          const fermer = () => setBlocVu(false);
+          // Glisser vers le bas depuis le haut de la fenêtre la ferme
+          const poignee = {
+            onTouchStart: (ev) => { glisse.current = ev.touches[0].clientY; },
+            onTouchMove: (ev) => { if (glisse.current != null) setDecale(Math.max(0, ev.touches[0].clientY - glisse.current)); },
+            onTouchEnd: () => { if (decale > 90) fermer(); glisse.current = null; setDecale(0); },
+          };
+          return (
+            <div className="absolute inset-0 z-[15] flex flex-col justify-end bg-black/60 animate-[fondu_0.2s_ease-out]" onClick={fermer}>
+              <div role="dialog" aria-modal="true" aria-label={`Ensuite : ${blocSuivant.type === "amrap" ? "AMRAP" : "EMOM"} ${blocSuivant.minutes} min`}
+                onClick={(ev) => ev.stopPropagation()}
+                className="w-full max-w-[560px] mx-auto max-h-[88%] flex flex-col rounded-t-[24px] bg-[#1c1c1e] px-4 pt-2"
+                style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom))", transform: `translateY(${decale}px)`, transition: glisse.current == null ? "transform 0.2s ease-out" : "none" }}>
+                <div {...poignee} style={{ touchAction: "none" }}>
+                  <div className="w-9 h-[5px] rounded-full bg-[#48484a] mx-auto mb-3" aria-hidden />
+                  <div className="flex items-center justify-between gap-3">
+                    <Surtitre couleur={VERT}>{titreRepos}</Surtitre>
+                    <button type="button" onClick={fermer} aria-label="Fermer"
+                      className="w-[30px] h-[30px] shrink-0 rounded-full bg-[#2c2c2e] text-white/60 flex items-center justify-center"><Croix /></button>
+                  </div>
+                  <div className="mt-2">{barreRepos(false)}</div>
+                  <div className="h-px bg-white/[0.08] mt-4 mb-3.5" />
+                </div>
+                <div className="flex-1 min-h-0 overflow-y-auto scrollbar-hide">
+                  <p className="text-[19px] font-bold tracking-[-0.01em]">{blocSuivant.type === "amrap" ? "AMRAP" : "EMOM"} {blocSuivant.minutes} min</p>
+                  <p className="text-[13px] text-white/60 mb-3">{sousTitre}</p>
+                  {listeBloc(blocSuivant.rotation
+                    ? blocSuivant.rotation.map((i, r) => ({ i, min: r + 1 }))
+                    : blocSuivant.ks.map((i) => ({ i })), { fond: "#2c2c2e" })}
+                </div>
+                <div className="flex gap-2.5 mt-4">
+                  <Bouton sombre className="!h-12 !text-[15px]" onClick={ajouter15}>+15 s</Bouton>
+                  <Bouton sombre className="!h-12 !text-[15px]" onClick={suivant}>Passer</Bouton>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Options : continuer, passer l'exercice, quitter */}
         {menu && (
           <div className="absolute inset-0 z-20 flex items-end lg:items-center justify-center bg-black/60 p-4" onClick={() => setMenu(false)}>
@@ -856,7 +943,8 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         <p className="mt-auto pt-6 mx-2 text-[12px] leading-5 text-white/30">Espace : valider · → : passer le repos · Échap : options</p>
       </aside>
       {mouvement != null && anims[mouvement] && (
-        <LecteurMouvement nom={exercices[mouvement].nom} animation={anims[mouvement]} onClose={() => setMouvement(null)} />
+        <LecteurMouvement nom={exercices[mouvement].nom} animation={anims[mouvement]} onClose={() => setMouvement(null)}
+          bandeau={barreRepos(true)} />
       )}
     </div>
   );

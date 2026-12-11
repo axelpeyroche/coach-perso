@@ -107,14 +107,15 @@ export default function CourseEnCours({ s, contenu, onClose }) {
   // Clavier : Espace = pause / reprise, → = étape suivante, ← = précédente, Échap = options
   useEffect(() => {
     function touche(ev) {
-      if (ev.key === "Escape") { setMenu((m) => !m); return; }
+      // Phase de capture : la feuille du Plan qui contient la séance ne se ferme plus avec Échap
+      if (ev.key === "Escape") { ev.stopPropagation(); setMenu((m) => !m); return; }
       if (menu || !etat.debut || fini) return;
       if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); if (enPause) reprendre(); else if (etat.fin) pause(); else passer(); }
       else if (ev.key === "ArrowRight") passer();
       else if (ev.key === "ArrowLeft") precedent();
     }
-    window.addEventListener("keydown", touche);
-    return () => window.removeEventListener("keydown", touche);
+    window.addEventListener("keydown", touche, true);
+    return () => window.removeEventListener("keydown", touche, true);
   }, [menu, etat.debut, etat.fin, fini, enPause]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reste = enPause ? etat.pauseReste / 1000 : etat.fin ? Math.max(0, (etat.fin - now) / 1000) : null;
