@@ -27,13 +27,13 @@ function ecart(m) {
 }
 
 // « aujourd'hui », « hier » ou « le 9 déc. » : jour de la dernière valeur envoyée par la montre
-function recue(jour) {
+function quand(jour) {
   const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const auj = new Date();
-  if (jour === local(auj)) return "reçue aujourd'hui";
+  if (jour === local(auj)) return "aujourd'hui";
   auj.setDate(auj.getDate() - 1);
-  if (jour === local(auj)) return "reçue hier";
-  return `reçue le ${fmtDate(jour, { day: "numeric", month: "short" })}`;
+  if (jour === local(auj)) return "hier";
+  return `le ${fmtDate(jour, { day: "numeric", month: "short" })}`;
 }
 
 const avecCles = (data) =>
@@ -44,21 +44,31 @@ export function FormeTuiles() {
   const { data } = useMesures();
   const mesures = avecCles(data);
   if (!mesures.length) return null;
+  // Même jour pour toutes les mesures : une seule ligne au-dessus des tuiles ; sinon chaque tuile donne le sien
+  const jours = new Set(mesures.map((m) => m.derniere.jour));
+  const commun = jours.size === 1 ? [...jours][0] : null;
   return (
-    <div className="grid grid-cols-3 gap-3">
-      {mesures.map((m) => {
-        const e = ecart(m);
-        return (
-          <StatTile key={m.cle} label={META[m.cle].court} color={META[m.cle].tuile} lien={META[m.cle].analyse}
-            serie={m.points.slice(-30).map((p) => p.valeur)}
-            value={<>
-              {nombre(m.derniere.valeur, m.cle === "vo2max" ? 1 : 0)}
-              {m.unite !== "ml/kg/min" && <span className="text-[13px] font-semibold text-label-2 ml-0.5">{m.unite}</span>}
-            </>}
-            sub={e ? `${e.d > 0 ? "▲" : e.d < 0 ? "▼" : "="} ${nombre(Math.abs(e.d))} / 28 j${e.bon ? "" : " ⚠️"}` : fmtDate(m.derniere.jour)}
-            note={m.cle === "vo2max" && e ? `Dernière valeur ${recue(m.derniere.jour)}` : undefined} />
-        );
-      })}
+    <div>
+      {commun && (
+        <p className="text-[12px] text-label-3 px-1 mb-2">
+          {mesures.length > 1 ? "Dernières valeurs reçues de ta montre" : "Dernière valeur reçue de ta montre"} {quand(commun)}
+        </p>
+      )}
+      <div className="grid grid-cols-3 gap-3">
+        {mesures.map((m) => {
+          const e = ecart(m);
+          return (
+            <StatTile key={m.cle} label={META[m.cle].court} color={META[m.cle].tuile} lien={META[m.cle].analyse}
+              serie={m.points.slice(-30).map((p) => p.valeur)}
+              value={<>
+                {nombre(m.derniere.valeur, m.cle === "vo2max" ? 1 : 0)}
+                {m.unite !== "ml/kg/min" && <span className="text-[13px] font-semibold text-label-2 ml-0.5">{m.unite}</span>}
+              </>}
+              sub={e ? `${e.d > 0 ? "▲" : e.d < 0 ? "▼" : "="} ${nombre(Math.abs(e.d))} / 28 j${e.bon ? "" : " ⚠️"}` : fmtDate(m.derniere.jour)}
+              note={!commun && e ? `Reçue ${quand(m.derniere.jour)}` : undefined} />
+          );
+        })}
+      </div>
     </div>
   );
 }
