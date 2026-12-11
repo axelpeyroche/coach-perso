@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 import carnet_service as cs
 from models import Activite, Objectif, SeancePrevue, Utilisateur
 
+MOIS_COURT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."]
+
 SAISON_J = 365
 RECENT_J = 90
 
@@ -466,9 +468,14 @@ def reperes(user: Utilisateur, acts: list[Activite], mesures: dict, vma: dict, a
 
     # VO2max
     serie = {j: v for j, v in (mesures.get("vo2max") or {}).items() if j > auj - timedelta(days=60)}
+    quinzaine = [v for j, v in serie.items() if j > auj - timedelta(days=14)]
     vo2, source = None, None
-    if serie:
-        vo2, source = median([v for j, v in sorted(serie.items())[-14:]]), "mesure de ta montre"
+    if quinzaine:
+        vo2, source = median(quinzaine), "médiane des mesures de ta montre sur 14 jours"
+    elif serie:
+        # Rien depuis 14 jours : dernière valeur reçue, datée
+        j = max(serie)
+        vo2, source = serie[j], f"dernière mesure de ta montre, le {j.day} {MOIS_COURT[j.month - 1]}"
     elif (vma.get("actuelle") or {}).get("vma"):
         vo2, source = 3.5 * vma["actuelle"]["vma"], "estimée depuis ta VMA (3,5 × VMA)"
     if vo2 and sexe and age:

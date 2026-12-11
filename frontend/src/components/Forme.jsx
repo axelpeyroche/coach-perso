@@ -26,6 +26,16 @@ function ecart(m) {
   return { d, bon: d * META[m.cle].sens > -META[m.cle].seuil };
 }
 
+// « aujourd'hui », « hier » ou « le 9 déc. » : jour de la dernière valeur envoyée par la montre
+function recue(jour) {
+  const local = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const auj = new Date();
+  if (jour === local(auj)) return "reçue aujourd'hui";
+  auj.setDate(auj.getDate() - 1);
+  if (jour === local(auj)) return "reçue hier";
+  return `reçue le ${fmtDate(jour, { day: "numeric", month: "short" })}`;
+}
+
 const avecCles = (data) =>
   data ? Object.keys(META).filter((k) => data[k]?.points?.length).map((k) => ({ cle: k, ...data[k] })) : [];
 
@@ -45,7 +55,8 @@ export function FormeTuiles() {
               {nombre(m.derniere.valeur, m.cle === "vo2max" ? 1 : 0)}
               {m.unite !== "ml/kg/min" && <span className="text-[13px] font-semibold text-label-2 ml-0.5">{m.unite}</span>}
             </>}
-            sub={e ? `${e.d > 0 ? "▲" : e.d < 0 ? "▼" : "="} ${nombre(Math.abs(e.d))} / 28 j${e.bon ? "" : " ⚠️"}` : fmtDate(m.derniere.jour)} />
+            sub={e ? `${e.d > 0 ? "▲" : e.d < 0 ? "▼" : "="} ${nombre(Math.abs(e.d))} / 28 j${e.bon ? "" : " ⚠️"}` : fmtDate(m.derniere.jour)}
+            note={m.cle === "vo2max" && e ? `Dernière valeur ${recue(m.derniere.jour)}` : undefined} />
         );
       })}
     </div>

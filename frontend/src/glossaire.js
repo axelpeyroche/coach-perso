@@ -340,7 +340,7 @@ export const GLOSSAIRE = {
   reperes_age: {
     titre: "Âge de forme et repères",
     quoi: "Où tu te situes par rapport aux personnes de ton âge et de ton sexe. Un repère pour se situer, pas une note.",
-    calcul: "VO2max : comparée aux valeurs de référence par décennie (registre FRIEND) ; l'âge de forme est l'âge dont ta VO2max est la médiane. FC de repos : comparée aux plages habituelles des adultes. 10 km : ton meilleur temps de l'année en % du record du monde, corrigé de l'âge après 35 ans.",
+    calcul: "VO2max : médiane des mesures de ta montre sur les 14 derniers jours (à défaut, dernière mesure des 60 jours, datée), comparée aux valeurs de référence par décennie (registre FRIEND) ; l'âge de forme est l'âge dont ta VO2max est la médiane. FC de repos : comparée aux plages habituelles des adultes. 10 km : ton meilleur temps de l'année en % du record du monde, corrigé de l'âge après 35 ans.",
     lire: "Ces repères viennent de populations générales, pas de sportifs : être au-dessus de la médiane est courant quand on s'entraîne. Suis surtout leur évolution d'une année sur l'autre. La VO2max d'une montre est une estimation à quelques points près.",
   },
   simulateur: {
