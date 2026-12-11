@@ -32,7 +32,7 @@ import carnet_service as cs
 import decoupage as dc
 import seance_service as ss
 
-VERSION = 4
+VERSION = 5
 TYPES_INTENSES = ss.TYPES_INTENSES
 TYPES_FACILES = ("footing", "recuperation", "sortie_longue")
 
@@ -43,6 +43,8 @@ MARGE_FC = 2              # battements de tolérance autour de la FC visée
 CONTRASTE_MIN = 1.08      # efforts au moins 8 % plus rapides que le reste, sinon découpage au chrono
 TROU_S = 8                # un ralentissement plus court ne coupe pas un effort
 AFFINE_S = 8              # une borne n'est recalée qu'au plus de 8 s
+FUSION_S = 30             # un effort peut enjamber un ralentissement de 30 s au plus
+FUSION_MAX = 4            # … et couvrir au plus 4 passages rapides
 BLOC_MIN_S = 10           # passage rapide plus court : ignoré (relance, bruit du GPS)
 ECART_BLOC_MAX = log(1.5) # un passage rapide 1,5 fois plus long ou plus court que l'effort prévu n'est pas cet effort
 PART_COURBES = 0.7        # au moins 70 % des efforts retrouvés sur les courbes
@@ -295,24 +297,31 @@ def _ecart_bloc(f: _Flux, e: dict, a: int, b: int) -> Optional[float]:
 def _aligner(f: _Flux, seq: list[dict], idx: list[int], blocs: list) -> dict:
     """Efforts prévus (indices `idx` de `seq`) rapprochés des passages rapides, dans l'ordre :
     le plus d'efforts retrouvés, puis les durées les plus proches du plan.
-    Un passage rapide en trop (lignes droites, relance) est laissé de côté."""
+    Un passage rapide en trop (lignes droites, relance) est laissé de côté ; un effort coupé par un
+    ralentissement (feu, croisement, coup de mou) peut couvrir plusieurs passages qui se suivent de près."""
     n, m = len(idx), len(blocs)
     meilleur = [[(0, 0.0, None)] * (m + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
         for j in range(m + 1):
-            cands = [(meilleur[i - 1][j][0], meilleur[i - 1][j][1], (i - 1, j, False))]
+            cands = [(meilleur[i - 1][j][0], meilleur[i - 1][j][1], (i - 1, j, None))]
             if j:
-                cands.append((meilleur[i][j - 1][0], meilleur[i][j - 1][1], (i, j - 1, False)))
-                ecart = _ecart_bloc(f, seq[idx[i - 1]], *blocs[j - 1])
-                if ecart is not None:
-                    cands.append((meilleur[i - 1][j - 1][0] + 1, meilleur[i - 1][j - 1][1] - ecart, (i - 1, j - 1, True)))
+                cands.append((meilleur[i][j - 1][0], meilleur[i][j - 1][1], (i, j - 1, None)))
+                j0 = j
+                while True:  # passages j0..j, de plus en plus en arrière
+                    ecart = _ecart_bloc(f, seq[idx[i - 1]], blocs[j0 - 1][0], blocs[j - 1][1])
+                    if ecart is not None:
+                        prec = meilleur[i - 1][j0 - 1]
+                        cands.append((prec[0] + 1, prec[1] - ecart, (i - 1, j0 - 1, (blocs[j0 - 1][0], blocs[j - 1][1]))))
+                    if j0 == 1 or j - j0 >= FUSION_MAX - 1 or f.duree(blocs[j0 - 2][1], blocs[j0 - 1][0]) > FUSION_S:
+                        break
+                    j0 -= 1
             meilleur[i][j] = max(cands, key=lambda c: (c[0], c[1]))
-        meilleur[i][0] = (0, 0.0, (i - 1, 0, False))
+        meilleur[i][0] = (0, 0.0, (i - 1, 0, None))
     trouves, i, j = {}, n, m
     while i > 0 and meilleur[i][j][2]:
-        pi, pj, pris = meilleur[i][j][2]
-        if pris:
-            trouves[idx[i - 1]] = blocs[j - 1]
+        pi, pj, plage = meilleur[i][j][2]
+        if plage:
+            trouves[idx[i - 1]] = plage
         i, j = pi, pj
     return trouves
 

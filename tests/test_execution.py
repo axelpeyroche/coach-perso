@@ -283,3 +283,23 @@ def test_bilan_de_la_fiche(db, user, monkeypatch):
     p.activite_id = None
     db.flush()
     assert ss.bilan(db, user, a)["execution"] is None
+
+
+def test_effort_coupe_par_un_ralentissement():
+    # 5e km coupé à 720 m par 15 s au ralenti (feu, croisement) : c'est toujours un seul effort de 1 km,
+    # la récupération qui suit garde sa vraie durée
+    plan = """Échauffement : 20' en endurance fondamentale, FC sous 150.
+Corps de séance : 6 × 1 km allure 4'50-5'00/km · 1'30 de trot entre chaque.
+Retour au calme : 10' de trot facile."""
+    seg = [(900, 328, 150)]
+    for i in range(6):
+        seg += [(194, 270, 180), (15, 480, 170), (76, 270, 180)] if i == 4 else [(270, 270, 180)]
+        if i < 5:
+            seg.append((90, 400, 165))
+    seg.append((600, 380, 150))
+    r = ex.analyser(_plan(plan, "Fractionné : 6 × 1 km"), _seance(seg), None, "intervals")
+    assert r["mode"] == "courbes"
+    efforts, recups = _roles(r, "effort"), _roles(r, "recup")
+    assert [round(x["fait"]["distance_m"] / 10) for x in efforts] == [100, 100, 100, 100, 103, 100]  # + 31 m au ralenti
+    assert abs(efforts[4]["fait"]["duree_sec"] - 285) <= 3
+    assert all(abs(x["fait"]["duree_sec"] - 90) <= 3 and x["etat"] == "ok" for x in recups)
