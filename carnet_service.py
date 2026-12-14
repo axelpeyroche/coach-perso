@@ -626,7 +626,7 @@ def course_realisee(o: Objectif, acts: list[Activite]) -> Optional[dict]:
 def progression_objectif(o: Objectif, acts: list[Activite], aujourd_hui: Optional[date] = None) -> dict:
     aujourd_hui = aujourd_hui or date.today()
     res = {
-        "id": o.id, "type": o.type, "titre": o.titre, "sport": o.sport,
+        "id": o.id, "type": o.type, "titre": o.titre, "sport": o.sport, "itineraire_id": o.itineraire_id,
         "date_cible": o.date_cible.isoformat() if o.date_cible else None,
         "date_debut": o.date_debut.isoformat() if o.date_debut else None,
         "jours_restants": (o.date_cible - aujourd_hui).days if o.date_cible else None,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { Selecteur } from "../components/Menu";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -8,7 +8,14 @@ import Page from "../components/Page";
 import Feuille from "../components/Feuille";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { BoutonAjout, Segmente, Squelettes } from "../components/ui";
-import { getObjectifs, creerObjectif, modifierObjectif, supprimerObjectif } from "../api";
+import {
+  getObjectifs, creerObjectif, modifierObjectif, supprimerObjectif,
+  creerFavoriItineraire, getFavoriItineraire, lierParcoursObjectif,
+} from "../api";
+import { lireGpx, resumerTrace } from "../components/ApercuParcours";
+
+// Carte chargée à la demande (maplibre) : seulement quand un tracé est là
+const ApercuParcours = lazy(() => import("../components/ApercuParcours"));
 import {
   SPORTS, sportInfo, fmtDate, parseDuree, dureeVersTexte, nombre, inputCls, fmtDistance,
 } from "../carnet";
@@ -67,6 +74,27 @@ function Tuile({ label, value, sub, ton }) {
       <p className={clsx("font-rounded text-[17px] font-bold chiffres truncate",
         ton === "bon" ? "text-ios-green" : ton === "mauvais" ? "text-ios-orange" : "text-label")}>{value}</p>
       {sub && <p className="text-[11px] text-label-2 truncate">{sub}</p>}
+    </div>
+  );
+}
+
+// Tracé lié à une course, déplié à la demande (la carte ne se charge qu'à l'ouverture)
+function TraceObjectif({ id }) {
+  const [ouvert, setOuvert] = useState(false);
+  const q = useQuery({ queryKey: ["itineraire-favori", id], queryFn: () => getFavoriItineraire(id), enabled: ouvert });
+  if (!ouvert) return <button type="button" onClick={() => setOuvert(true)} className="btn-gris btn-sm self-start">Voir le tracé</button>;
+  return (
+    <div className="space-y-2">
+      {q.data?.points?.length > 1 ? (
+        <Suspense fallback={<div className="h-[180px] rounded-xl bg-remplissage" />}>
+          <ApercuParcours points={q.data.points} />
+        </Suspense>
+      ) : q.isError ? (
+        <p className="text-[13px] text-label-2">Tracé introuvable : le parcours a peut-être été supprimé.</p>
+      ) : (
+        <div className="h-[180px] rounded-xl bg-remplissage animate-pulse" />
+      )}
+      <button type="button" onClick={() => setOuvert(false)} className="btn-texte text-[15px]">Masquer le tracé</button>
     </div>
   );
 }
@@ -158,6 +186,7 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
       )}
 
       {!compact && o.notes && <p className="text-[13px] text-label-2 whitespace-pre-line">{o.notes}</p>}
+      {!compact && o.type === "course" && o.itineraire_id && <TraceObjectif id={o.itineraire_id} />}
       {!compact && o.type === "course" && o.statut === "actif" && (
         <Link to={`/objectifs/preparation?id=${o.id}`} className="btn-teinte btn-sm self-start">Préparer la course</Link>
       )}
@@ -174,6 +203,58 @@ function L({ label, children, className = "" }) {
       <span className="libelle">{label}</span>
       {children}
     </label>
+  );
+}
+
+// Tracé de la course : import d'un GPX, aperçu carte + profil, remplacement ou retrait
+function TraceCourse({ objectif, trace, setTrace, onImport }) {
+  const fichier = useRef(null);
+  const [erreur, setErreur] = useState(null);
+  const lieId = !trace && objectif?.itineraire_id ? objectif.itineraire_id : null;
+  const lie = useQuery({ queryKey: ["itineraire-favori", lieId], queryFn: () => getFavoriItineraire(lieId), enabled: !!lieId });
+  const points = trace?.nouveau?.points ?? (lieId ? lie.data?.points : null);
+
+  async function importer(f) {
+    if (!f) return;
+    setErreur(null);
+    try {
+      const { points: pts, nom } = lireGpx(await f.text());
+      const r = resumerTrace(pts);
+      if (!r) throw new Error();
+      setTrace({ nouveau: r });
+      onImport({ ...r, nom });
+    } catch {
+      setErreur("Fichier GPX illisible ou sans tracé.");
+    }
+  }
+
+  return (
+    <div className="col-span-2 space-y-2">
+      <span className="libelle">Tracé de la course</span>
+      {points?.length > 1 ? (
+        <Suspense fallback={<div className="h-[180px] rounded-xl bg-remplissage" />}>
+          <ApercuParcours points={points} />
+        </Suspense>
+      ) : lieId && lie.isLoading ? (
+        <div className="h-[180px] rounded-xl bg-remplissage animate-pulse" />
+      ) : (
+        <button type="button" onClick={() => fichier.current?.click()}
+          className="w-full rounded-xl border border-dashed border-separateur px-4 py-5 text-center">
+          <span className="block text-[15px] font-semibold text-brand">Importer le GPX</span>
+          <span className="block text-[12px] text-label-2 mt-0.5">Aperçu du parcours et de son profil · distance et D+ remplis s'ils sont vides</span>
+        </button>
+      )}
+      {points?.length > 1 && (
+        <div className="flex gap-2">
+          <button type="button" className="btn-gris btn-sm flex-1" onClick={() => fichier.current?.click()}>Remplacer le GPX</button>
+          <button type="button" className="btn-gris btn-sm flex-1 text-ios-red" onClick={() => setTrace(objectif?.itineraire_id ? { retire: true } : null)}>Retirer</button>
+        </div>
+      )}
+      {trace?.nouveau && <p className="text-[12px] text-label-2">À l'enregistrement, il rejoint aussi Itinéraires › Mes parcours.</p>}
+      {erreur && <p className="text-[13px] text-ios-red">{erreur}</p>}
+      <input ref={fichier} type="file" accept=".gpx,application/gpx+xml" className="hidden"
+        onChange={(e) => { importer(e.target.files?.[0]); e.target.value = ""; }} />
+    </div>
   );
 }
 
@@ -199,12 +280,30 @@ function ModalObjectif({ objectif, onClose }) {
   }));
   const [erreur, setErreur] = useState(null);
   const [confirmSuppr, setConfirmSuppr] = useState(false);
+  // Tracé de la course : null = inchangé, { nouveau } = GPX importé, { retire: true } = délier
+  const [trace, setTrace] = useState(null);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const n = (v) => (v === "" || v == null ? null : Number(String(v).replace(",", ".")));
 
   const invalider = () => { qc.invalidateQueries({ queryKey: ["objectifs"] }); };
   const enregistrer = useMutation({
-    mutationFn: (p) => (objectif ? modifierObjectif(objectif.id, p) : creerObjectif(p)),
+    mutationFn: async (p) => {
+      const course = p.type === "course";
+      // Le GPX devient d'abord un parcours enregistré (Itinéraires › Mes parcours) : s'il échoue, rien n'est créé
+      let parcours = null;
+      if (course && trace?.nouveau) {
+        const r = trace.nouveau;
+        parcours = await creerFavoriItineraire({
+          nom: p.titre.slice(0, 120), sport: p.sport === "trail" ? "trail" : "course", boucle: r.boucle,
+          distance_km: r.distance_km, dplus_m: r.dplus_m, points: r.points, depart: r.points[0].slice(0, 2),
+        });
+        qc.invalidateQueries({ queryKey: ["itineraires-favoris"] });
+      }
+      const o = await (objectif ? modifierObjectif(objectif.id, p) : creerObjectif(p));
+      if (parcours) return lierParcoursObjectif(o.id, parcours.id);
+      if (course && trace?.retire) return lierParcoursObjectif(o.id, null);
+      return o;
+    },
     onSuccess: () => { invalider(); onClose(); },
     onError: (e) => setErreur(JSON.stringify(e?.response?.data?.detail ?? "Erreur")),
   });
@@ -277,6 +376,13 @@ function ModalObjectif({ objectif, onClose }) {
             <L label="D+ (m)"><input inputMode="numeric" className={inputCls} value={f.dplus_m} onChange={set("dplus_m")} /></L>
             <L label="Temps visé (h:mm:ss)"><input className={inputCls} value={f.temps_cible} onChange={set("temps_cible")} placeholder="3:30:00" /></L>
             <L label="Lien de la course"><input className={inputCls} value={f.url} onChange={set("url")} placeholder="https://…" /></L>
+            <TraceCourse objectif={objectif} trace={trace} setTrace={setTrace}
+              onImport={(r) => setF((p) => ({
+                ...p,
+                distance_km: p.distance_km === "" || p.distance_km == null ? r.distance_km : p.distance_km,
+                dplus_m: (p.dplus_m === "" || p.dplus_m == null) && r.dplus_m ? r.dplus_m : p.dplus_m,
+                titre: p.titre || (r.nom ?? "").slice(0, 200),
+              }))} />
           </>
         ) : (
           <>
