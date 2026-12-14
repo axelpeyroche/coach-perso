@@ -210,6 +210,7 @@ def _un(o: Objectif, fav: Optional[ItineraireFavori], acts: list[Activite], vma_
     if vma_kmh:
         t_plat = _temps_plat(d_eq_km, vma_kmh)
         base["base"] = f"VMA estimée à {_fr(vma_kmh)} km/h et loi allure–durée"
+        base["base_courte"] = f"VMA {_fr(vma_kmh)} km/h" + (" · tracé de la course" if profil else "")
     else:
         p = cs.predire_temps(acts, distance_km, round(dplus), datetime.combine(auj - timedelta(days=365), datetime.min.time()))
         if not p:
@@ -217,6 +218,7 @@ def _un(o: Objectif, fav: Optional[ItineraireFavori], acts: list[Activite], vma_
             return base
         t_plat = p["temps_sec"]
         base["base"] = f"Ta meilleure sortie de l'année ({p['base']}), extrapolée"
+        base["base_courte"] = p["base"]
     marge, notes = _marge_endurance(acts, course, t_plat, auj)
     visee = t_plat * (1 + marge)
 

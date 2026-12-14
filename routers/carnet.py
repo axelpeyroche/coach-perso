@@ -651,6 +651,27 @@ def _objectif_utilisateur(db: Session, user: Utilisateur, objectif_id: int) -> O
     return o
 
 
+def _avec_prediction_complete(db: Session, user: Utilisateur, res: list[dict]) -> list[dict]:
+    """Remplace la prédiction simple (Riegel) par celle de Préparation et d'Analyses (VMA, tracé, endurance),
+    pour que la carte de l'objectif affiche le même temps que la page Préparation."""
+    try:
+        import analyses_service as an
+        a = an.analyses_du_jour(db, user)
+        preds = {p["id"]: p for p in (((a.get("capacites") or {}).get("prediction") or {}).get("objectifs") or [])
+                 if p.get("disponible")}
+    except Exception:  # la carte garde la prédiction simple
+        return res
+    for o in res:
+        p = preds.get(o["id"])
+        if not p or o.get("realise"):
+            continue
+        visee = p["temps"]["visee"]
+        o["prediction"] = {"temps_sec": visee["sec"], "temps_str": visee["texte"], "base": p.get("base_courte") or p.get("base"),
+                           "complete": True}
+        o["ecart_prediction_sec"] = visee["sec"] - o["temps_cible_sec"] if o.get("temps_cible_sec") else None
+    return res
+
+
 @router.get("/api/objectifs", summary="Objectifs avec leur progression calculée")
 def lister_objectifs(
     current_user: Utilisateur = Depends(get_current_user),
@@ -659,7 +680,7 @@ def lister_objectifs(
     _migrer_objectif_course(db, current_user)
     acts = _activites(db, current_user.id)
     objectifs = db.query(Objectif).filter(Objectif.utilisateur_id == current_user.id).all()
-    res = [cs.progression_objectif(o, acts) for o in objectifs]
+    res = _avec_prediction_complete(db, current_user, [cs.progression_objectif(o, acts) for o in objectifs])
     ordre = {"actif": 0, "atteint": 1, "abandonne": 2}
     res.sort(key=lambda o: (ordre.get(o["statut"], 3), o["date_cible"] or "9999"))
     return res
@@ -677,7 +698,7 @@ def creer_objectif(
     db.add(o)
     db.commit()
     db.refresh(o)
-    return cs.progression_objectif(o, _activites(db, current_user.id))
+    return _avec_prediction_complete(db, current_user, [cs.progression_objectif(o, _activites(db, current_user.id))])[0]
 
 
 @router.put("/api/objectifs/{objectif_id}", summary="Modifie un objectif")
@@ -693,7 +714,7 @@ def modifier_objectif(
         setattr(o, k, v)
     db.commit()
     db.refresh(o)
-    return cs.progression_objectif(o, _activites(db, current_user.id))
+    return _avec_prediction_complete(db, current_user, [cs.progression_objectif(o, _activites(db, current_user.id))])[0]
 
 
 class ParcoursObjectif(BaseModel):
