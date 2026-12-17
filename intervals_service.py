@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 import analyses_service as an
 import carnet_service as cs
 import decoupage as dc
+import rpe_service
 import wellness_champs as wc
 from models import Activite, MesureSante, PhasesNuit, TraceGPS, Utilisateur
 
@@ -208,6 +209,38 @@ def analyse_fc(streams: list, user: Utilisateur, sport: str, duree_sec: Optional
         res["derive_fc"] = an.derive_cardiaque(temps, fc, dist)
     if sport in cs.SPORTS_PIED and dist and (duree_sec or 0) >= an.DURABILITE_MIN_MIN * 60:
         res["durabilite_pct"] = an.durabilite(temps, fc, dist)
+    return res
+
+
+PAS_COURBE_FC = 30          # secondes par point de la courbe de FC gardée pour les séances de force
+
+
+def courbe_fc(streams: list, debut_utc: Optional[str]) -> dict:
+    """FC moyenne par tranche de 30 s depuis le départ de la montre : {debut (UTC), pas, v: [bpm | None]}.
+
+    Gardée pour les séances de force seulement : elle sert à lire la FC bloc par bloc (AMRAP, EMOM…)
+    quand le RPE est estimé. Sans FC exploitable, v est vide (et la question n'est pas reposée)."""
+    par_type = {s.get("type"): (s.get("data") or []) for s in streams or []}
+    fc, temps = par_type.get("heartrate") or [], par_type.get("time") or []
+    pts = [(float(temps[i]), float(v)) for i, v in enumerate(fc)
+           if isinstance(v, (int, float)) and i < len(temps) and isinstance(temps[i], (int, float)) and 30 <= v <= 240]
+    res = {"debut": debut_utc, "pas": PAS_COURBE_FC, "v": []}
+    if len(pts) < 10 or pts[-1][0] <= 0 or pts[-1][0] > 12 * 3600:
+        return res
+    n = int(pts[-1][0] // PAS_COURBE_FC) + 1
+    somme, poids = [0.0] * n, [0.0] * n
+    for i, (t, v) in enumerate(pts):
+        # Une mesure vaut jusqu'à la suivante (30 s au plus), répartie sur les tranches qu'elle couvre
+        fin = min(pts[i + 1][0], t + 30.0) if i + 1 < len(pts) else t + 1.0
+        while t < fin:
+            k = int(t // PAS_COURBE_FC)
+            if not 0 <= k < n:
+                break
+            borne = min(fin, (k + 1) * PAS_COURBE_FC)
+            somme[k] += v * (borne - t)
+            poids[k] += borne - t
+            t = borne
+    res["v"] = [round(s / p) if p >= PAS_COURBE_FC / 3 else None for s, p in zip(somme, poids)]
     return res
 
 
@@ -440,11 +473,17 @@ def synchroniser(db: Session, user: Utilisateur, force: bool = False) -> dict:
         besoin_trace = act.id not in avec_trace and "latlng" in (dispo or ["latlng"]) and not a.get("trainer")
         besoin_fc = (cs._details_dict(act).get("analyse_iv") != VERSION_ANALYSE
                      and "heartrate" in (dispo or ["heartrate"]))
-        if not besoin_trace and not besoin_fc:
+        # Séances de force : la courbe de FC est gardée, pour estimer l'effort bloc par bloc (rpe_service)
+        besoin_courbe = (act.sport in rpe_service.SPORTS_FORCE and "fc_courbe" not in cs._details_dict(act)
+                         and "heartrate" in (dispo or ["heartrate"]))
+        if not besoin_trace and not besoin_fc and not besoin_courbe:
             continue
-        # Analyse : tous les flux (FC, puissance, foulée…) ; tracé seul : juste ce qu'il faut
-        params = None if besoin_fc else {"types": "latlng,altitude,time"}
+        # Analyse : tous les flux (FC, puissance, foulée…) ; sinon juste ce qu'il faut
+        types = ["latlng", "altitude"] * besoin_trace + ["heartrate"] * besoin_courbe + ["time"]
+        params = None if besoin_fc else {"types": ",".join(types)}
         streams = _appel(user.intervals_cle, f"/activity/{urllib.parse.quote(iid)}/streams.json", params)
+        if besoin_courbe:
+            cs.fusionner_details(act, {"fc_courbe": courbe_fc(streams, a.get("start_date"))})
         if besoin_fc:
             analyse = analyse_fc(streams, user, act.sport, act.duree_sec)
             # Les valeurs déjà présentes (ancien raccourci, export Santé, saisie) restent
@@ -484,7 +523,6 @@ def synchroniser(db: Session, user: Utilisateur, force: bool = False) -> dict:
         _log.warning("Suivi wellness Intervals.icu indisponible", exc_info=True)
     bilan["dplus_corriges"] = cs.aligner_dplus_traces(db, user.id)
     try:
-        import rpe_service
         with db.begin_nested():
             cs.rapprocher_plan(db, user.id)  # la séance guidée reliée donne l'effort de la muscu
             bilan["rpe_estimes"] = rpe_service.completer(db, user)

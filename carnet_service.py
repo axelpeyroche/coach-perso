@@ -181,6 +181,9 @@ def serialiser_activite(a: Activite) -> dict:
     if isinstance(details, dict) and isinstance(details.get("execution"), dict):
         # Le détail étape par étape reste dans le bilan de la fiche : les listes n’en ont pas besoin
         details = {**details, "execution": {k: v for k, v in details["execution"].items() if k != "etapes"}}
+    if isinstance(details, dict) and "fc_courbe" in details:
+        # Courbe de FC des séances de force : elle ne sert qu'à l'estimation du RPE (rpe_service)
+        details = {k: v for k, v in details.items() if k != "fc_courbe"}
     # Temps en mouvement de la montre ; sinon la fiche le recalcule depuis le tracé
     mouv = mouvement_montre(a)
     # Allure et vitesse sur le temps en mouvement (pauses enlevées), comme la fiche de l'activité

@@ -79,14 +79,38 @@ def test_nos_estimations_ne_servent_pas_d_exemples(db, user):
 
 
 def test_muscu_sans_reperes_reste_a_noter(db, user):
-    a = _act(db, user, 2, sport="muscu", fc=100, fc_max=140)
+    a = _act(db, user, 2, sport="muscu")
     assert rs.completer(db, user) == 0 and a.rpe is None
+
+
+def test_muscu_sans_note_lue_dans_la_fc(db, user):
+    user.fc_repos, user.fc_max = 54, 195
+    calme = _act(db, user, 2, sport="muscu", fc=88, fc_max=120)
+    haute = _act(db, user, 3, sport="muscu", fc=125, fc_max=165)
+    rs.completer(db, user)
+    assert calme.rpe < haute.rpe and haute.rpe >= 7
+    # Sans aucune note de l'athlète en muscu, la FC seule reste « peu sûre »
+    assert cs.serialiser_activite(haute)["rpe_auto"] == {"v": rs.VERSION, "base": "fc", "confiance": "faible"}
+
+
+def test_muscu_la_fc_apprend_des_notes(db, user):
+    user.fc_repos, user.fc_max = 54, 195
+    # Athlète qui note bas pour une FC donnée : l'estimation suit ses notes, plus le modèle de départ
+    avant = _act(db, user, 20, sport="muscu", fc=120, fc_max=160)
+    rs.completer(db, user)
+    depart = avant.rpe
+    for j, (fc, pic) in enumerate(((118, 158), (122, 162), (121, 159), (119, 161)), start=1):
+        _act(db, user, j, sport="muscu", fc=fc, fc_max=pic, rpe=4)
+    rs.completer(db, user)
+    assert avant.rpe < depart
+    assert cs.serialiser_activite(avant)["rpe_auto"] == {"v": rs.VERSION, "base": "fc"}   # assez de notes : sûre
+    assert cs.rpe_fiable(avant)
 
 
 def test_muscu_mediane_peu_sure(db, user):
     for j, r in enumerate((4, 6, 8), start=1):
         _act(db, user, j, sport="muscu", rpe=r)
-    a = _act(db, user, 9, sport="muscu", fc=100, fc_max=140)
+    a = _act(db, user, 9, sport="muscu")          # ni FC ni séance guidée
     rs.completer(db, user)
     assert a.rpe == 6
     assert cs.serialiser_activite(a)["rpe_auto"] == {"v": rs.VERSION, "base": "mediane", "confiance": "faible"}
@@ -114,6 +138,92 @@ def test_amrap_non_note_prend_la_mediane_du_genre(db, user):
     rs.completer(db, user)
     assert a.rpe == 7
     assert cs.serialiser_activite(a)["rpe_auto"]["confiance"] == "faible"   # le gros de la séance n'est pas noté
+
+
+def _amrap_et_kine(debut_s=None):
+    """AMRAP de 20 min non noté, puis deux exercices de kiné notés « facile »."""
+    d = {"debut": "2026-11-09T17:00:00.000Z",
+         "amrap": [{"minutes": 20, "tours": 9, "passe": False, "difficulte": None}],
+         "exercices": [_exo(None, 1260, amrap_min=20), _exo(None, None, amrap_min=20),
+                       _exo("facile", 300), _exo("facile", 300)]}
+    if debut_s:
+        for e, t in zip([d["exercices"][0], *d["exercices"][2:]], debut_s):
+            e["debut_s"] = t
+    return d
+
+
+def test_amrap_non_note_lu_dans_la_fc_de_la_seance(db, user):
+    user.fc_repos, user.fc_max = 54, 195
+    calme = _act(db, user, 8, sport="muscu", fc=95, fc_max=125)
+    haute = _act(db, user, 9, sport="muscu", fc=123, fc_max=164)
+    for a in (calme, haute):
+        _prevue(db, user, a, _amrap_et_kine())
+    rs.completer(db, user)
+    assert calme.rpe <= 5 and haute.rpe >= 7      # même déroulé, la FC fait la différence
+    assert cs.serialiser_activite(haute)["rpe_auto"] == {"v": rs.VERSION, "base": "deroule_fc"}
+    assert cs.rpe_fiable(haute)
+
+
+def test_amrap_lu_dans_sa_propre_fc(db, user):
+    """La courbe isole l'AMRAP : cœur haut pendant le circuit, bas pendant la kiné qui suit."""
+    user.fc_repos, user.fc_max = 54, 195
+    def seance(jour, fc_amrap):
+        # la montre part 60 s avant la séance guidée (17:59 heure de Paris = 16:59 UTC)
+        v = [95, 96] + [fc_amrap] * 42 + [100] * 24
+        a = _act(db, user, jour, sport="muscu", fc=118, fc_max=150)
+        cs.fusionner_details(a, {"fc_courbe": {"debut": "2026-11-09T16:59:00Z", "pas": 30, "v": v}})
+        _prevue(db, user, a, _amrap_et_kine(debut_s=(0, 1320, 1680)))
+        return a
+    moyen, haut = seance(8, 125), seance(9, 155)
+    rs.completer(db, user)
+    assert haut.rpe > moyen.rpe and haut.rpe >= 8  # même FC moyenne de séance : c'est le bloc qui parle
+    assert cs.serialiser_activite(haut)["rpe_auto"]["base"] == "deroule_fc"
+
+
+def test_fc_du_bloc_et_blocs_du_deroule():
+    blocs = rs.blocs_deroule(_amrap_et_kine())
+    # déroulé ancien, sans debut_s : les durées sont mises bout à bout ; l'AMRAP ne compte qu'une fois
+    assert [(b["debut"], b["duree"], b["poids"]) for b in blocs] == [(0.0, 1260, 1200.0), (1260.0, 300, 300.0), (1560.0, 300, 300.0)]
+    courbe = {"pas": 30, "v": [100] * 10 + [150] * 10 + [None] * 10}
+    assert rs.fc_du_bloc(courbe, 0, {"debut": 300, "duree": 300}) == (150.0, 150.0)
+    assert rs.fc_du_bloc(courbe, 300, {"debut": 0, "duree": 300}) == (150.0, 150.0)      # montre partie avant
+    assert rs.fc_du_bloc(courbe, 0, {"debut": 600, "duree": 300}) is None                # pas de mesure
+    assert rs.fc_du_bloc(courbe, 0, {"debut": 3000, "duree": 300}) is None               # hors de la courbe
+    assert rs.fc_du_bloc(courbe, 0, {"debut": 300, "duree": 40}) is None                 # bloc trop court
+    assert rs.fc_du_bloc(courbe, None, {"debut": 300, "duree": 300}) is None
+
+
+def test_courbe_fc_par_tranches():
+    import intervals_service as iv
+    temps = list(range(0, 120))
+    flux = [{"type": "time", "data": temps}, {"type": "heartrate", "data": [100] * 60 + [140] * 60}]
+    c = iv.courbe_fc(flux, "2026-11-09T16:59:00Z")
+    assert c == {"debut": "2026-11-09T16:59:00Z", "pas": 30, "v": [100, 100, 140, 140]}
+    assert iv.courbe_fc([{"type": "time", "data": temps}], None)["v"] == []              # pas de FC
+
+
+def test_la_synchro_garde_la_courbe_de_fc_en_muscu(db, user, monkeypatch):
+    import intervals_service as iv
+    user.intervals_cle = "x"
+    a = _act(db, user, 9, sport="muscu", fc=118, fc_max=150)
+    a.debut = datetime.now().replace(microsecond=0)
+    cs.fusionner_details(a, {"intervals_id": "i1", "analyse_iv": iv.VERSION_ANALYSE})
+    db.flush()
+    demandes = []
+    def appel(cle, chemin, params=None):
+        if chemin.endswith("/activities"):
+            return [{"id": "i1", "start_date": "2026-11-09T16:59:00Z", "type": "WeightTraining", "stream_types": ["heartrate", "time"]}]
+        if chemin.endswith("/streams.json"):
+            demandes.append(params)
+            return [{"type": "time", "data": list(range(0, 300))}, {"type": "heartrate", "data": [120] * 300}]
+        return []
+    monkeypatch.setattr(iv, "_appel", appel)
+    iv.synchroniser(db, user, force=True)
+    assert demandes == [{"types": "heartrate,time"}]
+    assert cs._details_dict(a)["fc_courbe"]["v"] == [120] * 10
+    assert "fc_courbe" not in cs.serialiser_activite(a)["details"]                        # pas envoyée aux écrans
+    iv.synchroniser(db, user, force=True)
+    assert len(demandes) == 1                                                            # lue une seule fois
 
 
 def test_effort_global_de_la_seance_guidee(db, user):

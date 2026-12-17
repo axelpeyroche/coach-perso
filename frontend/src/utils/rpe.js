@@ -14,6 +14,7 @@ export const RPE_COLORS = [
 export const RPE_BASES = {
   fc: "d'après ta fréquence cardiaque et tes notes passées",
   deroule: "d'après tes ressentis de la séance guidée",
+  deroule_fc: "d'après tes ressentis de la séance guidée et ta fréquence cardiaque",
   mediane: "d'après tes séances du même type",
 };
 

@@ -391,6 +391,8 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
             series_prevues: e.series, series_faites: x.series_faites ?? 0, passe: !!x.passe,
             difficulte: x.difficulte ?? null, ressenti: (x.ressenti || "").trim() || null,
             duree_s: x.debut && x.fin ? Math.round((x.fin - x.debut) / 1000) : null,
+            // Départ du bloc depuis le début de la séance : sert à lire la fréquence cardiaque de ce bloc-là
+            debut_s: x.debut ? Math.max(0, Math.round((x.debut - etat.debut) / 1000)) : null,
             ...(e.amrap ? { amrap_min: e.amrap } : {}),
             ...(e.max && x.reps_faites != null && x.reps_faites !== "" ? { reps_faites: Number(x.reps_faites) } : {}),
           };
