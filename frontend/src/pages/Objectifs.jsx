@@ -80,23 +80,16 @@ function Tuile({ label, value, sub, ton }) {
 
 // Tracé lié à une course, déplié à la demande (la carte ne se charge qu'à l'ouverture)
 function TraceObjectif({ id }) {
-  const [ouvert, setOuvert] = useState(false);
-  const q = useQuery({ queryKey: ["itineraire-favori", id], queryFn: () => getFavoriItineraire(id), enabled: ouvert });
-  if (!ouvert) return <button type="button" onClick={() => setOuvert(true)} className="btn-gris btn-sm self-start">Voir le tracé</button>;
-  return (
-    <div className="space-y-2">
-      {q.data?.points?.length > 1 ? (
-        <Suspense fallback={<div className="h-[180px] rounded-xl bg-remplissage" />}>
-          <ApercuParcours points={q.data.points} />
-        </Suspense>
-      ) : q.isError ? (
-        <p className="text-[13px] text-label-2">Tracé introuvable : le parcours a peut-être été supprimé.</p>
-      ) : (
-        <div className="h-[180px] rounded-xl bg-remplissage animate-pulse" />
-      )}
-      <button type="button" onClick={() => setOuvert(false)} className="btn-texte text-[15px]">Masquer le tracé</button>
-    </div>
-  );
+  const q = useQuery({ queryKey: ["itineraire-favori", id], queryFn: () => getFavoriItineraire(id) });
+  if (q.data?.points?.length > 1) {
+    return (
+      <Suspense fallback={<div className="h-[180px] rounded-xl bg-remplissage" />}>
+        <ApercuParcours points={q.data.points} />
+      </Suspense>
+    );
+  }
+  if (q.isError) return <p className="text-[13px] text-label-2">Tracé introuvable : le parcours a peut-être été supprimé.</p>;
+  return <div className="h-[180px] rounded-xl bg-remplissage animate-pulse" />;
 }
 
 export function ObjectifCarte({ o, onEdit, compact = false }) {
@@ -105,8 +98,13 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
     ? j > 0 ? `J-${j}` : j === 0 ? "Aujourd'hui" : `il y a ${-j} j`
     : null;
 
+  const [traceOuvert, setTraceOuvert] = useState(false);
+  const avecTrace = !compact && o.type === "course" && !!o.itineraire_id;
+  const avecPreparation = !compact && o.type === "course" && o.statut === "actif";
+  const avecPage = !compact && !!o.url;
+
   return (
-    <div className={clsx("card p-4 space-y-3 min-w-0", o.statut !== "actif" && "opacity-60")}>
+    <div className={clsx("card p-4 flex flex-col gap-3 min-w-0", o.statut !== "actif" && "opacity-60")}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className={clsx("text-[13px] font-semibold", o.type === "course" ? "text-ios-orange" : "text-ios-green")}>
@@ -186,12 +184,22 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
       )}
 
       {!compact && o.notes && <p className="text-[13px] text-label-2 whitespace-pre-line">{o.notes}</p>}
-      {!compact && o.type === "course" && o.itineraire_id && <TraceObjectif id={o.itineraire_id} />}
-      {!compact && o.type === "course" && o.statut === "actif" && (
-        <Link to={`/objectifs/preparation?id=${o.id}`} className="btn-teinte btn-sm self-start">Préparer la course</Link>
-      )}
-      {!compact && o.url && (
-        <a href={o.url} target="_blank" rel="noreferrer" className="btn-texte text-[15px]">Page de la course ↗</a>
+      {avecTrace && traceOuvert && <TraceObjectif id={o.itineraire_id} />}
+      {/* Actions : toujours au pied de la carte, même quand la voisine est plus haute */}
+      {(avecTrace || avecPreparation || avecPage) && (
+        <div className="mt-auto pt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+          {avecTrace && (
+            <button type="button" onClick={() => setTraceOuvert((v) => !v)} aria-expanded={traceOuvert} className="btn-gris btn-sm">
+              {traceOuvert ? "Masquer" : "Voir le tracé"}
+            </button>
+          )}
+          {avecPreparation && (
+            <Link to={`/objectifs/preparation?id=${o.id}`} className="btn-teinte btn-sm">Préparer la course</Link>
+          )}
+          {avecPage && (
+            <a href={o.url} target="_blank" rel="noreferrer" className="btn-texte text-[15px] whitespace-nowrap">Site officiel ↗</a>
+          )}
+        </div>
       )}
     </div>
   );
