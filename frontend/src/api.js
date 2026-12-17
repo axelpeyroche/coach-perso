@@ -180,6 +180,10 @@ export const creerActivite = (payload) =>
 export const modifierActivite = (id, payload) =>
   api.put(`/activites/${id}`, payload).then((r) => r.data);
 
+// Note l'effort ressenti d'une activité (confirme ou corrige l'estimation du carnet)
+export const noterRpe = (id, rpe) =>
+  api.put(`/activites/${id}/rpe`, { rpe }).then((r) => r.data);
+
 export const supprimerActivite = (id) =>
   api.delete(`/activites/${id}`).then((r) => r.data);
 

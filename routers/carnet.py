@@ -94,6 +94,8 @@ class ActiviteSchema(BaseModel):
     fc_max_bpm: Optional[int] = Field(None, ge=30, le=250)
     calories: Optional[int] = Field(None, ge=0)
     rpe: Optional[float] = Field(None, ge=1, le=10)
+    # Vrai quand l'athlète a touché la note dans le formulaire : une estimation devient alors sa note
+    rpe_confirme: Optional[bool] = None
     ressenti: Optional[int] = Field(None, ge=1, le=5)
     notes: Optional[str] = None
     est_competition: bool = False
@@ -107,10 +109,19 @@ def _appliquer(a: Activite, p: ActiviteSchema, db: Session, user: Utilisateur) -
     ).first():
         raise HTTPException(400, "Objectif inconnu")
     data = p.model_dump()
+    confirme = data.pop("rpe_confirme", None)
     data["sport"] = cs.normaliser_sport(p.sport)
     data["debut"] = _parse_datetime(p.debut)
-    if isinstance(data.get("details"), dict) and p.rpe is not None:
-        data["details"].pop("rpe_source", None)  # RPE confirmé par l'utilisateur
+    if isinstance(data.get("details"), dict):
+        avant = cs._details_dict(a)
+        # Estimation du carnet laissée telle quelle (on a modifié autre chose) : elle reste une estimation
+        reste_estime = (avant.get("rpe_source") == cs.RPE_AUTO and p.rpe is not None and p.rpe == a.rpe
+                        and not confirme)
+        # Sinon : RPE noté par l'utilisateur (plus de marque d'estimation), ou effacé (il sera ré-estimé)
+        for k in ("rpe_source", "rpe_auto"):
+            data["details"].pop(k, None)
+            if reste_estime and k in avant:
+                data["details"][k] = avant[k]
     if isinstance(data.get("details"), (dict, list)):
         data["details"] = json.dumps(data["details"], ensure_ascii=False)
     dplus_avant = a.dplus_m
@@ -385,6 +396,24 @@ def bilan_activite(
 class TypeSeanceSchema(BaseModel):
     model_config = ConfigDict(extra="ignore")
     cle: Optional[str] = Field(default=None, max_length=30)
+
+
+class RpeSchema(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    rpe: float = Field(ge=1, le=10)
+
+
+@router.put("/api/activites/{activite_id}/rpe", summary="Note l'effort ressenti (confirme ou corrige une estimation)")
+def noter_rpe(
+    activite_id: int,
+    payload: RpeSchema,
+    current_user: Utilisateur = Depends(get_current_user),
+    db: Session = Depends(obtenir_session),
+):
+    a = _activite_utilisateur(db, current_user, activite_id)
+    cs.confirmer_rpe(a, payload.rpe)
+    db.commit()
+    return cs.serialiser_activite(a)
 
 
 @router.put("/api/activites/{activite_id}/type", summary="Corrige le type de séance (null = type reconnu)")

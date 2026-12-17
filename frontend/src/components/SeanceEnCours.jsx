@@ -10,6 +10,7 @@ import { debloquerSon, bipCourt, bipLong, couperSon, lancerDecompteSon, precharg
 import BandeauSpotify, { useSpotify } from "./BandeauSpotify";
 import LecteurMouvement from "./LecteurMouvement";
 import { animationExercice, useAnimations } from "../animations";
+import { RPE_LABELS } from "../utils/rpe";
 
 // Séance de muscu guidée, en plein écran (toujours sombre, comme l'app Forme) :
 // une étape à la fois, un seul gros bouton en bas. Les minuteurs reposent sur
@@ -405,6 +406,8 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         };
       });
       if (circuits.length) deroule.amrap = circuits;
+      // Effort global (1 à 10) : il devient le RPE de l'activité reliée à cette séance
+      if (etat.effort) deroule.effort_global = etat.effort;
       return modifierPrevue(s.id, { deroule });
     },
     onSuccess: () => { effacer(s.id); onEnregistree(); },
@@ -797,6 +800,22 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
             </div>
           ))}
         </div>
+        <p className="mt-6 mb-2 ml-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-white/30">Effort global</p>
+        <div className="grid grid-cols-10 gap-1">
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+            <button key={n} type="button" aria-pressed={etat.effort === n}
+              onClick={() => setEtat((st) => ({ ...st, effort: st.effort === n ? null : n }))}
+              className="rounded-[10px] py-2.5 font-rounded text-[16px] font-bold chiffres border-[1.5px] transition-colors"
+              style={etat.effort === n
+                ? { borderColor: VIOLET, background: "rgba(191,90,242,0.18)", color: "#fff" }
+                : { borderColor: "transparent", background: "#1c1c1e", color: "rgba(235,235,245,0.6)" }}>
+              {n}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 ml-0.5 text-[13px] text-white/60">
+          {etat.effort ? `${RPE_LABELS[etat.effort]} · ce sera le RPE de la séance` : "Facultatif : une touche, et le RPE de la séance est noté."}
+        </p>
         <div className="flex-1" />
         {enregistrer.isError && <p className="mb-3 text-center text-[14px] text-[#FF453A]">Enregistrement impossible. Vérifie la connexion puis réessaie.</p>}
         <Bouton onClick={() => enregistrer.mutate()} disabled={enregistrer.isPending}>{enregistrer.isPending ? "Enregistrement…" : "Enregistrer"}</Bouton>

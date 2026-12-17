@@ -313,7 +313,7 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
     ["Allure ajustée", allureAjustee(a, flux) ? mmss(allureAjustee(a, flux)) : null, "/km"],
     ["FC moyenne", a.fc_moyenne_bpm, "bpm", "rgb(var(--pink))"],
     ["FC max", a.fc_max_bpm, "bpm", "rgb(var(--pink))"],
-    ["Effort", a.rpe != null ? a.rpe : null, "/10"],
+    [a.rpe_estime ? "Effort estimé" : "Effort", a.rpe != null ? a.rpe : null, "/10"],
     // Puissance : utile à vélo seulement (estimée par la montre en course)
     ["Puissance moy.", !pied && det.puissance_moy_w ? Math.round(det.puissance_moy_w) : null, "W"],
   ].filter((t) => t[1] != null);

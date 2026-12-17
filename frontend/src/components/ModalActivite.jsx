@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { creerActivite, modifierActivite, supprimerActivite } from "../api";
 import { SPORTS, sportInfo, parseDuree, dureeVersTexte, inputCls, SOURCES } from "../carnet";
 import Feuille from "./Feuille";
+import { RPE_BASES } from "../utils/rpe";
 import CarteTrace from "./CarteTrace";
 
 function maintenantLocal() {
@@ -41,6 +42,9 @@ export default function ModalActivite({ activite, onClose, onEnregistre, onSuppr
     notes: activite?.notes ?? "",
     est_competition: activite?.est_competition ?? false,
   }));
+  // Estimation du carnet : elle ne devient la note de l'athlète que s'il touche une note
+  const [rpeTouche, setRpeTouche] = useState(false);
+  const estimeCarnet = !!activite?.rpe_auto && !rpeTouche;
   const [erreur, setErreur] = useState(null);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
@@ -75,6 +79,7 @@ export default function ModalActivite({ activite, onClose, onEnregistre, onSuppr
       fc_max_bpm: num(f.fc_max_bpm),
       calories: num(f.calories),
       rpe: num(f.rpe),
+      rpe_confirme: rpeTouche,
       ressenti: num(f.ressenti),
       notes: f.notes || null,
       est_competition: f.est_competition,
@@ -134,16 +139,22 @@ export default function ModalActivite({ activite, onClose, onEnregistre, onSuppr
         <Champ label="Effort (RPE /10)" className="col-span-2">
           <div className="flex gap-1">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-              <button type="button" key={n} onClick={() => setF((p) => ({ ...p, rpe: String(n) }))}
+              <button type="button" key={n} onClick={() => { setRpeTouche(true); setF((p) => ({ ...p, rpe: String(n) })); }}
                 className={`flex-1 h-10 rounded-[10px] text-[15px] font-semibold chiffres transition ${
-                  String(f.rpe) === String(n) ? "bg-brand text-white" : "bg-remplissage text-label"
+                  Number(f.rpe) !== n ? "bg-remplissage text-label"
+                    : estimeCarnet ? "bg-brand/15 text-brand ring-1 ring-inset ring-brand/40" : "bg-brand text-white"
                 }`}>
                 {n}
               </button>
             ))}
           </div>
           {f.rpe === "" && <p className="text-[12px] text-ios-orange mt-1.5 px-1">À noter avant d'enregistrer</p>}
-          {activite?.rpe_estime && (
+          {estimeCarnet && (
+            <p className="text-[12px] text-label-2 mt-1.5 px-1">
+              Estimé par le carnet {RPE_BASES[activite.rpe_auto.base] ?? ""}{activite.rpe_auto.confiance === "faible" ? " (peu sûr)" : ""}. Touche une note pour la confirmer ou la corriger.
+            </p>
+          )}
+          {activite?.rpe_estime && !activite?.rpe_auto && (
             <p className="text-[12px] text-label-2 mt-1.5 px-1">Pré-rempli avec l'effort estimé par la montre : enregistre pour le confirmer.</p>
           )}
         </Champ>

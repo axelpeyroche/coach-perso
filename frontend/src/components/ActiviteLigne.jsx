@@ -1,8 +1,16 @@
+import { useState } from "react";
 import { sportInfo, fmtDateHeure, SOURCES, fmtDistance, fmtAllureSec, fmtVitesse } from "../carnet";
+import FeuilleRpe from "./FeuilleRpe";
 
-// Ligne compacte d'une activité (liste du carnet, dernières activités de l'accueil)
-export default function ActiviteLigne({ a, onClick }) {
+// Ligne compacte d'une activité (liste du carnet, dernières activités de l'accueil).
+// L'effort estimé par le carnet s'affiche en pastille discrète : la toucher ouvre le
+// choix de la note (1 à 10) sans entrer dans l'activité. noteRpe={false} la rend inerte.
+export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
   const s = sportInfo(a.sport);
+  const [note, setNote] = useState(false);
+  const aNoter = a.rpe == null || a.rpe_estime;
+  const peuSur = a.rpe_auto?.confiance === "faible";
+  const ouvrirNote = (ev) => { ev.stopPropagation(); ev.preventDefault(); setNote(true); };
   const metriques = [
     a.duree_str,
     a.distance_km != null && `${fmtDistance(a.distance_km, 2)}`,
@@ -10,10 +18,12 @@ export default function ActiviteLigne({ a, onClick }) {
     a.allure_sec_km && !a.vitesse_kmh ? fmtAllureSec(a.allure_sec_km) : null,
     a.vitesse_kmh ? fmtVitesse(a.vitesse_kmh) : null,
     a.fc_moyenne_bpm ? `♥ ${a.fc_moyenne_bpm}` : null,
-    a.rpe ? `RPE ${a.rpe}${a.rpe_estime ? " (estimé)" : ""}` : null,
+    a.rpe && !a.rpe_estime ? `RPE ${a.rpe}` : null,
   ].filter(Boolean);
+  const pastille = a.rpe == null ? "RPE à noter" : `RPE ${a.rpe} · estimé${peuSur ? ", peu sûr" : ""}`;
 
   return (
+    <>
     <button onClick={onClick} className="ligne" style={{ "--inset": "4.25rem" }}>
       <span className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[19px]"
         style={{ backgroundColor: `${s.couleur}26` }}>
@@ -32,12 +42,21 @@ export default function ActiviteLigne({ a, onClick }) {
         <span className="block text-[13px] text-label-2 truncate chiffres">
           {metriques.join(" · ") || "—"}
         </span>
-        {a.rpe == null && <span className="badge mt-1 bg-ios-orange/15 text-ios-orange">RPE à remplir</span>}
+        {aNoter && (noteRpe ? (
+          <span role="button" tabIndex={0} onClick={ouvrirNote}
+            onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") ouvrirNote(ev); }}
+            aria-label={`${pastille} : noter l'effort`}
+            className="badge mt-1 bg-remplissage text-label-2 chiffres cursor-pointer active:opacity-60">
+            {pastille}
+          </span>
+        ) : <span className="badge mt-1 bg-remplissage text-label-2 chiffres">{pastille}</span>)}
       </span>
       <span className="text-right shrink-0 self-start pt-0.5">
         <span className="block text-[12px] text-label-2">{fmtDateHeure(a.debut)}</span>
         <span className="block text-[11px] text-label-3">{SOURCES[a.source] ?? a.source}</span>
       </span>
     </button>
+    {note && <FeuilleRpe a={a} onClose={() => setNote(false)} />}
+    </>
   );
 }

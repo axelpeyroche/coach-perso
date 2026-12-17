@@ -71,7 +71,7 @@ function ChoixActivite({ prevue, onChoix, onClose }) {
       </div>
       {isLoading ? <Squelettes forme="lignes" n={2} label="Chargement des activités" />
         : !data?.length ? <p className="text-[13px] text-label-2 px-4 pb-2">Aucune activité cette semaine.</p>
-        : data.map((a) => <ActiviteLigne key={a.id} a={a} onClick={() => onChoix(a.id)} />)}
+        : data.map((a) => <ActiviteLigne key={a.id} a={a} noteRpe={false} onClick={() => onChoix(a.id)} />)}
     </div>
   );
 }
@@ -454,7 +454,7 @@ function LigneFaite({ a, onClick }) {
     a.duree_str,
     a.distance_km != null && `${fmtDistance(a.distance_km, 2)}`,
     a.dplus_m ? `${a.dplus_m} m D+` : null,
-    a.rpe ? `RPE ${a.rpe}${a.rpe_estime ? " (estimé)" : ""}` : null,
+    a.rpe ? `RPE ${a.rpe}${a.rpe_estime ? " estimé" : ""}` : null,
   ].filter(Boolean);
   return (
     <button onClick={onClick} className="ligne !py-3.5 text-left" style={{ "--inset": "4.25rem" }}>

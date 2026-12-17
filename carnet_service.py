@@ -213,8 +213,11 @@ def serialiser_activite(a: Activite) -> dict:
         "objectif_id": a.objectif_id,
         "details": details,
         "type_seance": type_seance(details) if a.sport in SPORTS_PIED else None,
-        # RPE pré-rempli à partir de l'effort estimé par l'Apple Watch (à confirmer)
-        "rpe_estime": a.rpe is not None and isinstance(details, dict) and details.get("rpe_source") == "estime_apple",
+        # RPE estimé (montre ou calcul du carnet), pas encore noté par l'athlète
+        "rpe_estime": a.rpe is not None and isinstance(details, dict) and details.get("rpe_source") in SOURCES_RPE_ESTIME,
+        # Estimation du carnet : {"base": "fc" | "deroule" | "mediane", "confiance": "faible" si peu sûre}
+        "rpe_auto": (details.get("rpe_auto") if a.rpe is not None and isinstance(details, dict)
+                     and details.get("rpe_source") == RPE_AUTO else None),
     }
 
 
@@ -232,13 +235,41 @@ def _sans_heure(d: datetime) -> bool:
     return (d.hour, d.minute, d.second) == (0, 0, 0)
 
 
+# D'où vient un RPE que l'athlète n'a pas noté lui-même (details["rpe_source"])
+RPE_APPLE = "estime_apple"   # effort estimé par l'Apple Watch (ancien import)
+RPE_AUTO = "estime_auto"     # estimé par le carnet (rpe_service)
+SOURCES_RPE_ESTIME = (RPE_APPLE, RPE_AUTO)
+
+
 def _rpe_estime(details: Optional[str]) -> bool:
-    """Vrai si le RPE vient de l'effort estimé par l'Apple Watch (pas encore confirmé)."""
+    """Vrai si le RPE est une estimation (montre ou carnet), pas encore une note de l'athlète."""
     try:
         d = json.loads(details) if details else None
     except ValueError:
         return False
-    return isinstance(d, dict) and d.get("rpe_source") == "estime_apple"
+    return isinstance(d, dict) and d.get("rpe_source") in SOURCES_RPE_ESTIME
+
+
+def rpe_note(a: Activite) -> bool:
+    """Vrai si le RPE a été noté par l'athlète."""
+    return a.rpe is not None and not _rpe_estime(a.details)
+
+
+def rpe_fiable(a: Activite) -> bool:
+    """Faux pour une estimation peu sûre (médiane des séances du même genre) : on ne la compare pas au plan."""
+    if a.rpe is None:
+        return False
+    d = _details_dict(a)
+    return not (d.get("rpe_source") == RPE_AUTO and (d.get("rpe_auto") or {}).get("confiance") == "faible")
+
+
+def confirmer_rpe(a: Activite, rpe: float) -> None:
+    """Note de l'athlète : elle remplace toute estimation et ne sera plus jamais recalculée."""
+    a.rpe = float(rpe)
+    det = _details_dict(a)
+    det.pop("rpe_source", None)
+    det.pop("rpe_auto", None)
+    a.details = json.dumps(det, ensure_ascii=False) if det else None
 
 
 def _detectee_auto(a: Activite) -> bool:
@@ -252,7 +283,7 @@ def _detectee_auto(a: Activite) -> bool:
 def _remplacer_detectee(p: Activite, donnees: dict) -> None:
     ancien = json.loads(p.details) if p.details else {}
     nouveau = json.loads(donnees["details"]) if donnees.get("details") else {}
-    rpe_confirme = p.rpe is not None and ancien.get("rpe_source") != "estime_apple"
+    rpe_confirme = p.rpe is not None and ancien.get("rpe_source") not in SOURCES_RPE_ESTIME
     sport_modifie = p.sport != ancien.get("sport_detecte")  # type corrigé à la main
     for k, v in donnees.items():
         if v is None or k == "details" or (k == "rpe" and rpe_confirme) or (k == "sport" and sport_modifie):
@@ -266,6 +297,7 @@ def _remplacer_detectee(p: Activite, donnees: dict) -> None:
     det.update(nouveau)
     if rpe_confirme:
         det.pop("rpe_source", None)
+        det.pop("rpe_auto", None)
     p.details = json.dumps(det, ensure_ascii=False) if det else None
 
 
@@ -305,6 +337,9 @@ def importer_activite(db: Session, user_id: int, source: str, donnees: dict,
                 det.pop("rpe_source", None)
                 donnees = {**donnees, "details": json.dumps(det, ensure_ascii=False)}
                 donnees.pop("rpe", None)
+            # Un ré-import sans RPE ne transforme pas une estimation en note : sa marque suit
+            marque = ({k: v for k, v in _details_dict(existante).items() if k in ("rpe_source", "rpe_auto")}
+                      if donnees.get("rpe") is None and existante.rpe is not None else {})
             for k, v in donnees.items():
                 if v is None:
                     continue
@@ -312,6 +347,8 @@ def importer_activite(db: Session, user_id: int, source: str, donnees: dict,
                         and v.date() == existante.debut.date()):
                     continue  # ne pas écraser une heure précise par minuit
                 setattr(existante, k, v)
+            if marque:
+                fusionner_details(existante, marque)
             return existante, "maj"
 
     debut = donnees.get("debut")
@@ -1597,6 +1634,19 @@ def _relier(p: SeancePrevue, a: Activite) -> None:
     if (p.titre or "").strip() and not (a.titre or "").strip():
         # nommée une seule fois, au rattachement : un nom déjà donné par l'athlète n'est jamais écrasé
         a.titre = p.titre.strip()
+    reporter_effort(p, a)
+
+
+def reporter_effort(p: SeancePrevue, a: Activite) -> bool:
+    """L'effort global noté à la fin de la séance guidée devient le RPE de l'activité reliée,
+    sauf si l'athlète a déjà noté cette activité lui-même."""
+    effort = (lire_deroule(p) or {}).get("effort_global")
+    if isinstance(effort, bool) or not isinstance(effort, (int, float)) or not 1 <= effort <= 10:
+        return False
+    if rpe_note(a):
+        return False
+    confirmer_rpe(a, effort)
+    return True
 
 
 def _signature(p: SeancePrevue) -> tuple:

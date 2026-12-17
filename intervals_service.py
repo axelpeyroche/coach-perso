@@ -483,6 +483,13 @@ def synchroniser(db: Session, user: Utilisateur, force: bool = False) -> dict:
     except IntervalsErreur:
         _log.warning("Suivi wellness Intervals.icu indisponible", exc_info=True)
     bilan["dplus_corriges"] = cs.aligner_dplus_traces(db, user.id)
+    try:
+        import rpe_service
+        with db.begin_nested():
+            cs.rapprocher_plan(db, user.id)  # la séance guidée reliée donne l'effort de la muscu
+            bilan["rpe_estimes"] = rpe_service.completer(db, user)
+    except Exception:  # une estimation ratée ne doit jamais faire échouer la synchro
+        _log.warning("Estimation des RPE impossible", exc_info=True)
     user.intervals_derniere_synchro = maintenant
     db.flush()
     return bilan

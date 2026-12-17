@@ -638,7 +638,7 @@ def _respect_plan(db: Session, user_id: int, auj: date, semaines: int = 26) -> d
             if a and p.duree_min and a.duree_sec:
                 duree_p += p.duree_min
                 duree_r += a.duree_sec / 60
-            if a and p.rpe_cible is not None and a.rpe is not None:
+            if a and p.rpe_cible is not None and cs.rpe_fiable(a):
                 ecarts_rpe.append((p.rpe_cible, a.rpe))
         jouees = st["realisee"] + st["sautee"] + st["manquee"]
         return {

@@ -449,7 +449,7 @@ def prevu_realise(a: Activite, p: SeancePrevue) -> dict:
         lignes.append(_ligne("distance", "Distance", round(p.distance_km, 1), round(a.distance_km, 1), "km", poids=2))
     if p.dplus_m and a.dplus_m is not None:
         lignes.append(_ligne("dplus", "Dénivelé", p.dplus_m, a.dplus_m, "m", tolerance=20, pente=1.5))
-    if p.rpe_cible and a.rpe is not None:
+    if p.rpe_cible and cs.rpe_fiable(a):
         e = a.rpe - p.rpe_cible
         lignes.append({"cle": "rpe", "label": "Effort ressenti", "prevu": f"{cs_nombre(float(p.rpe_cible))}/10",
                        "realise": f"{cs_nombre(float(a.rpe))}/10", "ecart_pct": None,

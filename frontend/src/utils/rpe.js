@@ -10,6 +10,13 @@ export const RPE_COLORS = [
   "text-ios-red", "text-ios-red",
 ];
 
+// D'où vient une estimation du carnet (a.rpe_auto.base)
+export const RPE_BASES = {
+  fc: "d'après ta fréquence cardiaque et tes notes passées",
+  deroule: "d'après tes ressentis de la séance guidée",
+  mediane: "d'après tes séances du même type",
+};
+
 export function getRpeLabel(rpe) {
   return RPE_LABELS[Math.round(rpe)] ?? "";
 }

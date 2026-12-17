@@ -351,6 +351,12 @@ def modifier_prevue(
         if brut and len(brut) > 50_000:
             raise HTTPException(400, "Déroulé de séance trop long")
         p.deroule = brut
+        if brut and p.activite_id:
+            # Effort global noté en fin de séance guidée → RPE de l'activité déjà reliée
+            liee = db.query(Activite).filter(Activite.id == p.activite_id,
+                                             Activite.utilisateur_id == current_user.id).first()
+            if liee:
+                cs.reporter_effort(p, liee)
     if payload.delier:
         p.activite_id, p.lien_manuel = None, True
     elif payload.activite_id is not None:
@@ -366,6 +372,7 @@ def modifier_prevue(
             a.titre = p.titre.strip()  # le carnet reprend le nom de la séance prévue
         if cs.famille_sport(a.sport) != cs.famille_sport(p.sport):
             a.sport = p.sport  # et son sport (ex. « Autre » rattachée à une séance de muscu)
+        cs.reporter_effort(p, a)
     db.commit()
     db.refresh(p)
     return _une(db, p)
