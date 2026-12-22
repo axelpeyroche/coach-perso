@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Page from "../components/Page";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { BarreSurfaces, Carte, Chiffre, COULEURS, km, nomSport, TACTILE, telecharger } from "../components/CarteItineraire";
@@ -124,7 +124,10 @@ function Detail({ id, allures, onModifier, onSupprimer }) {
 export default function Parcours() {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [ouvert, setOuvert] = useState(null);
+  const [params] = useSearchParams();
+  const voulu = Number(params.get("id")) || null;   // parcours choisi dans la recherche
+  const [ouvert, setOuvert] = useState(voulu);
+  useEffect(() => { if (voulu) setOuvert(voulu); }, [voulu]);
   const [aSupprimer, setASupprimer] = useState(null);
   const { data: favoris, isLoading } = useQuery({ queryKey: ["itineraires-favoris"], queryFn: getFavorisItineraire, staleTime: 60_000 });
   const { data: allures } = useQuery({ queryKey: ["itineraires-allures"], queryFn: getAlluresItineraire, staleTime: 600_000 });

@@ -4,8 +4,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import Page from "../components/Page";
 import Card from "../components/Card";
-import { Section } from "../components/ui";
-import { getPreparation, putPreparation } from "../api";
+import { Chevron, Section } from "../components/ui";
+import { getObjectifs, getPreparation, putPreparation } from "../api";
 import { fmtDate, fmtAllureSec, nombre, inputCls, fmtDistance } from "../carnet";
 
 // Préparation d'une course : compte à rebours, plan d'allure, météo du jour J,
@@ -255,10 +255,30 @@ export default function PreparationCourse() {
     onSuccess: () => qc.invalidateQueries({ queryKey: cle }),
   });
 
+  const { data: objectifs } = useQuery({ queryKey: ["objectifs"], queryFn: getObjectifs, enabled: !id });
+  const courses = (objectifs ?? []).filter((c) => c.type === "course" && c.statut === "actif" && c.date_cible && c.jours_restants >= 0)
+    .sort((a, b) => a.jours_restants - b.jours_restants);
+
   const o = d?.objectif;
   return (
     <Page titre="Préparation" sousTitre={o?.titre ?? "Course"} large>
-      {!id && <p className="card p-6 text-center text-[15px] text-label-2">Ouvre cette page depuis un objectif de course. <Link to="/objectifs" className="text-brand font-medium">Voir les objectifs</Link></p>}
+      {!id && objectifs && (courses.length ? (
+        <Section titre="Quelle course ?">
+          <div className="card overflow-hidden divide-y-[0.5px] divide-separateur">
+            {courses.map((c) => (
+              <Link key={c.id} to={`/objectifs/preparation?id=${c.id}`} replace className="flex items-center gap-3 px-4 py-3 active:bg-remplissage">
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[17px] truncate">{c.titre}</span>
+                  <span className="block text-[13px] text-label-2">{[fmtDate(c.date_cible), c.distance_km ? fmtDistance(c.distance_km) : null, c.jours_restants > 0 ? `J−${c.jours_restants}` : null].filter(Boolean).join(" · ")}</span>
+                </span>
+                <Chevron />
+              </Link>
+            ))}
+          </div>
+        </Section>
+      ) : (
+        <p className="card p-6 text-center text-[15px] text-label-2">Aucune course à venir dans tes objectifs. <Link to="/objectifs" className="text-brand font-medium">Ajouter une course</Link></p>
+      ))}
       {isLoading && (
         <div className="space-y-4" aria-busy="true">
           <div className="card h-[130px] animate-pulse" />

@@ -649,6 +649,20 @@ METRIQUES = {
 }
 
 
+def seance_de_course(o: Objectif, acts: list[Activite]) -> Optional[tuple[Activite, str]]:
+    """La séance qui correspond à la course, et comment elle a été trouvée (liee | jour)."""
+    liees = [a for a in acts if a.objectif_id == o.id and a.duree_sec]
+    if liees:
+        # Plusieurs séances rattachées (préparation) : la plus longue est la course
+        return max(liees, key=lambda x: (x.distance_km or 0, x.duree_sec)), "liee"
+    if o.date_cible and o.distance_km:
+        jour = [a for a in acts if a.debut.date() == o.date_cible and a.sport in SPORTS_PIED
+                and a.duree_sec and a.distance_km and abs(a.distance_km - o.distance_km) <= 0.2 * o.distance_km]
+        if jour:
+            return min(jour, key=lambda x: abs(x.distance_km - o.distance_km)), "jour"
+    return None
+
+
 def course_realisee(o: Objectif, acts: list[Activite]) -> Optional[dict]:
     """
     Temps final d'une course officielle déjà courue, par ordre de priorité :
@@ -657,26 +671,26 @@ def course_realisee(o: Objectif, acts: list[Activite]) -> Optional[dict]:
     3. séance à pied du jour de la course dont la distance est proche (±20 %).
     La durée retenue est celle de l'activité (duree_sec), sur le temps total.
     """
-    def _seance(a: Activite, origine: str) -> dict:
-        return {"temps_sec": int(a.duree_sec), "temps_str": fmt_duree(a.duree_sec), "origine": origine,
-                "activite_id": a.id, "titre": a.titre, "date": a.debut.date().isoformat(),
-                "distance_km": a.distance_km}
-
     if o.resultat_temps_sec:
         return {"temps_sec": int(o.resultat_temps_sec), "temps_str": fmt_duree(o.resultat_temps_sec),
                 "origine": "saisi", "activite_id": None, "titre": None, "date": None, "distance_km": None}
-    liees = [a for a in acts if a.objectif_id == o.id and a.duree_sec]
-    if liees:
-        # Plusieurs séances rattachées (préparation) : la plus longue est la course
-        a = max(liees, key=lambda x: (x.distance_km or 0, x.duree_sec))
-        return _seance(a, "liee")
-    if o.date_cible and o.distance_km:
-        jour = [a for a in acts if a.debut.date() == o.date_cible and a.sport in SPORTS_PIED
-                and a.duree_sec and a.distance_km and abs(a.distance_km - o.distance_km) <= 0.2 * o.distance_km]
-        if jour:
-            a = min(jour, key=lambda x: abs(x.distance_km - o.distance_km))
-            return _seance(a, "jour")
-    return None
+    trouvee = seance_de_course(o, acts)
+    if not trouvee:
+        return None
+    a, origine = trouvee
+    return {"temps_sec": int(a.duree_sec), "temps_str": fmt_duree(a.duree_sec), "origine": origine,
+            "activite_id": a.id, "titre": a.titre, "date": a.debut.date().isoformat(), "distance_km": a.distance_km}
+
+
+def _cumul(metrique: Optional[str], acts: list[Activite]) -> float:
+    """Total d'une mesure d'objectif perso sur des séances."""
+    if metrique == "distance_km":
+        return sum(a.distance_km or 0 for a in acts)
+    if metrique == "duree_h":
+        return sum(a.duree_sec or 0 for a in acts) / 3600
+    if metrique == "dplus_m":
+        return sum(a.dplus_m or 0 for a in acts)
+    return len(acts)
 
 
 def progression_objectif(o: Objectif, acts: list[Activite], aujourd_hui: Optional[date] = None) -> dict:
@@ -726,24 +740,30 @@ def progression_objectif(o: Objectif, acts: list[Activite], aujourd_hui: Optiona
     d0 = o.date_debut or (o.cree_le.date() if o.cree_le else aujourd_hui)
     d1 = o.date_cible or aujourd_hui
     sel = [a for a in acts if d0 <= a.debut.date() <= d1 and (not o.sport or a.sport == o.sport)]
-    if o.metrique == "distance_km":
-        val = sum(a.distance_km or 0 for a in sel)
-    elif o.metrique == "duree_h":
-        val = sum(a.duree_sec or 0 for a in sel) / 3600
-    elif o.metrique == "dplus_m":
-        val = sum(a.dplus_m or 0 for a in sel)
-    elif o.metrique == "nb_seances":
-        val = len(sel)
-    else:
-        val = o.valeur_actuelle or 0
+    val = _cumul(o.metrique, sel) if o.metrique in ("distance_km", "duree_h", "dplus_m", "nb_seances") \
+        else (o.valeur_actuelle or 0)
     res["valeur_actuelle"] = round(val, 1)
     if o.valeur_cible:
         res["pourcentage"] = round(100 * val / o.valeur_cible, 1)
         if o.metrique != "valeur_libre" and o.date_cible:
-            ecoules = max(1, (min(aujourd_hui, d1) - d0).days + 1)
             total = max(1, (d1 - d0).days + 1)
-            res["projection"] = round(val / ecoules * total, 1)
-            res["attendu_a_date"] = round(o.valeur_cible * ecoules / total, 1)
+            if d0 <= aujourd_hui:
+                ecoules = max(1, (min(aujourd_hui, d1) - d0).days + 1)
+                res["projection"] = round(val / ecoules * total, 1)
+                res["attendu_a_date"] = round(o.valeur_cible * ecoules / total, 1)
+            else:
+                res["debute_dans_jours"] = (d0 - aujourd_hui).days
+            # Rythme : ce qu'il reste, ramené à la semaine, face aux 4 dernières semaines (même mesure)
+            reste = o.valeur_cible - val
+            jours = (d1 - max(aujourd_hui, d0)).days + 1
+            if reste > 0 and jours > 0:
+                lim = aujourd_hui - timedelta(days=27)
+                recent = _cumul(o.metrique, [a for a in acts if lim <= a.debut.date() <= aujourd_hui
+                                             and (not o.sport or a.sport == o.sport)])
+                res["reste"] = round(reste, 1)
+                if jours >= 7:
+                    res["necessaire_semaine"] = round(reste / jours * 7, 1)
+                    res["rythme_4sem"] = round(recent / 4, 1)
     return res
 
 
@@ -802,6 +822,9 @@ def _executions(db: Session, user: Utilisateur, jours: int = 28) -> list[dict]:
 
 
 def construire_export(db: Session, user: Utilisateur) -> dict:
+    import analyses_service  # import local : le module d'analyses s'appuie sur celui-ci
+    # En premier : servies par le cache du jour, sinon calculées puis enregistrées (ce qui périme les objets déjà lus)
+    analyses = analyses_service.resume(analyses_service.analyses_du_jour(db, user))
     acts = (
         db.query(Activite).filter(Activite.utilisateur_id == user.id)
         .order_by(Activite.debut.desc()).all()
@@ -811,7 +834,6 @@ def construire_export(db: Session, user: Utilisateur) -> dict:
         .order_by(Objectif.date_cible.is_(None), Objectif.date_cible).all()
     )
     stats = calculer_stats(acts)
-    import analyses_service  # import local : le module d'analyses s'appuie sur celui-ci
     import corps_service
     plan = lister_plan(db, user.id, date.today() - timedelta(days=28), date.today() + timedelta(days=42))
     executions = _executions(db, user)
@@ -824,8 +846,8 @@ def construire_export(db: Session, user: Utilisateur) -> dict:
         "forme": series_mesures(db, user.id),
         "plan": plan,
         "respect_plan": executions,
-        "analyses": analyses_service.resume(analyses_service.calculer_analyses(db, user)),
-        "activites":[serialiser_activite(a) for a in acts],
+        "analyses": analyses,
+        "activites": [serialiser_activite(a) for a in acts],
     }
 
 

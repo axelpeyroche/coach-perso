@@ -8,13 +8,14 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from typing import Optional
 
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import carnet_service as cs
-from models import Activite, MeteoActivite, TraceGPS, Utilisateur
+from models import Activite, ItineraireFavori, MeteoActivite, Objectif, SeancePrevue, TraceGPS, Utilisateur
 
 METEOS = {
     "froid": "Froid (moins de 5 °C)",
@@ -182,3 +183,84 @@ def comparables(db: Session, user: Utilisateur, a: Activite, limite: int = 24) -
     choix = sorted(autres, key=note)[:limite]
     return [{**cs.serialiser_activite(b), "meme_type": bool(ref) and (cs.type_seance(cs._details_dict(b)) or {}).get("cle") == ref}
             for b in choix]
+
+
+# --- Recherche globale ---------------------------------------------------------
+
+_JOURS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_MOIS = ("janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre",
+         "novembre", "decembre")
+
+
+def normaliser(texte: Optional[str]) -> str:
+    """Minuscules sans accents, apostrophes droites : « Côte » se trouve en tapant « cote »."""
+    t = unicodedata.normalize("NFD", (texte or "").lower().replace("’", "'").replace("œ", "oe"))
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+def _date_texte(d) -> str:
+    return f"{_JOURS[d.weekday()]} {d.day} {_MOIS[d.month - 1]} {d.year}"
+
+
+def _note(cherches: list[str], titre: Optional[str], *autres: Optional[str]) -> int:
+    """0 = un mot manque ; sinon plus la note est haute, plus le titre correspond."""
+    t = normaliser(titre)
+    if all(m in t for m in cherches):
+        return 3 if t.startswith(cherches[0]) else 2
+    tout = " ".join([t, *(normaliser(x) for x in autres)])
+    return 1 if all(m in tout for m in cherches) else 0
+
+
+def recherche_globale(db: Session, user: Utilisateur, q: str, auj, limite: int = 6) -> dict:
+    """Séances, séances prévues, objectifs et parcours contenant tous les mots (titre, notes, sport ou date)."""
+    cherches = [normaliser(m) for m in mots(q)]
+    vide = {"seances": [], "plan": [], "objectifs": [], "parcours": [], "total_seances": 0}
+    if not cherches or len("".join(cherches)) < 2:
+        return vide
+
+    def sport(s: Optional[str]) -> str:
+        return cs.SPORTS[s]["label"] if s in cs.SPORTS else ""
+
+    seances = []
+    for a in (db.query(Activite.id, Activite.titre, Activite.notes, Activite.sport, Activite.debut,
+                       Activite.distance_km, Activite.duree_sec)
+              .filter(Activite.utilisateur_id == user.id).order_by(Activite.debut.desc())):
+        n = _note(cherches, a.titre, a.notes, sport(a.sport), _date_texte(a.debut))
+        if n:
+            seances.append((n, {"id": a.id, "titre": a.titre, "sport": a.sport, "jour": a.debut.date().isoformat(),
+                                "distance_km": a.distance_km, "duree_sec": a.duree_sec}))
+    seances.sort(key=lambda x: -x[0])   # tri stable : à note égale, les plus récentes d'abord
+
+    plan = []
+    for s in (db.query(SeancePrevue.id, SeancePrevue.titre, SeancePrevue.description, SeancePrevue.sport,
+                       SeancePrevue.jour, SeancePrevue.duree_min, SeancePrevue.distance_km, SeancePrevue.activite_id)
+              .filter(SeancePrevue.utilisateur_id == user.id)):
+        n = _note(cherches, s.titre, s.description, sport(s.sport), _date_texte(s.jour))
+        if n:
+            plan.append((n, s.jour, {"id": s.id, "titre": s.titre, "sport": s.sport, "jour": s.jour.isoformat(),
+                                     "duree_min": s.duree_min, "distance_km": s.distance_km,
+                                     "faite": s.activite_id is not None}))
+    # Titre d'abord, puis ce qui est à venir (le plus proche), puis le passé récent
+    plan.sort(key=lambda x: (-x[0], x[1] < auj, abs((x[1] - auj).days)))
+
+    objectifs = []
+    for o in db.query(Objectif).filter(Objectif.utilisateur_id == user.id):
+        n = _note(cherches, o.titre, o.notes, sport(o.sport), _date_texte(o.date_cible) if o.date_cible else "")
+        if n:
+            objectifs.append((n, {"id": o.id, "titre": o.titre, "type": o.type, "statut": o.statut, "sport": o.sport,
+                                  "jour": o.date_cible.isoformat() if o.date_cible else None}))
+    objectifs.sort(key=lambda x: (-x[0], x[1]["statut"] != "actif"))
+
+    parcours = []
+    for p in (db.query(ItineraireFavori.id, ItineraireFavori.nom, ItineraireFavori.sport,
+                       ItineraireFavori.distance_km, ItineraireFavori.dplus_m)
+              .filter(ItineraireFavori.utilisateur_id == user.id).order_by(ItineraireFavori.id.desc())):
+        n = _note(cherches, p.nom, sport(p.sport))
+        if n:
+            parcours.append((n, {"id": p.id, "nom": p.nom, "sport": p.sport, "distance_km": p.distance_km,
+                                 "dplus_m": p.dplus_m}))
+    parcours.sort(key=lambda x: -x[0])
+
+    return {"seances": [x[-1] for x in seances[:limite]], "plan": [x[-1] for x in plan[:limite]],
+            "objectifs": [x[-1] for x in objectifs[:limite]], "parcours": [x[-1] for x in parcours[:limite]],
+            "total_seances": len(seances)}

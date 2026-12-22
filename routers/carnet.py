@@ -247,6 +247,15 @@ def creer_activite(
     return cs.serialiser_activite(a)
 
 
+@router.get("/api/recherche", summary="Recherche dans les séances, le plan, les objectifs et les parcours")
+def recherche(q: str = Query("", max_length=100), current_user: Utilisateur = Depends(get_current_user),
+              db: Session = Depends(obtenir_session)):
+    import recherche_service as rs
+    import suivi_service as sv
+    limiter(f"recherche:{current_user.id}", 120, 60)
+    return rs.recherche_globale(db, current_user, q, sv.aujourdhui(current_user))
+
+
 @router.get("/api/activites/{activite_id}", summary="Détail d'une activité")
 def detail_activite(
     activite_id: int,

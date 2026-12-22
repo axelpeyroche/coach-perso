@@ -16,7 +16,7 @@ import { lireGpx, resumerTrace } from "../components/ApercuParcours";
 
 // Carte chargée à la demande (maplibre) : seulement quand un tracé est là
 const ApercuParcours = lazy(() => import("../components/ApercuParcours"));
-import {
+import { fmtEcart,
   SPORTS, sportInfo, fmtDate, parseDuree, dureeVersTexte, nombre, inputCls, fmtDistance,
 } from "../carnet";
 
@@ -31,16 +31,6 @@ const METRIQUES = {
 const TYPES = { course: "Course officielle", perso: "Objectif perso" };
 
 // Écart signé en minutes/secondes : « +4 min 01 », « −1 min 12 »
-function fmtEcart(sec) {
-  if (sec == null) return "—";
-  const a = Math.round(Math.abs(sec));
-  const signe = sec > 0 ? "+" : sec < 0 ? "−" : "";
-  const h = Math.floor(a / 3600);
-  const m = Math.floor((a % 3600) / 60);
-  const s = String(a % 60).padStart(2, "0");
-  return h ? `${signe}${h} h ${String(m).padStart(2, "0")} min ${s}` : `${signe}${m} min ${s}`;
-}
-
 // Écart d'allure : « +11 s/km »
 function fmtEcartAllure(sec) {
   if (sec == null) return null;
@@ -101,6 +91,7 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
   const [traceOuvert, setTraceOuvert] = useState(false);
   const avecTrace = !compact && o.type === "course" && !!o.itineraire_id;
   const avecPreparation = !compact && o.type === "course" && o.statut === "actif";
+  const avecCompteRendu = !compact && !!o.realise;
   const avecPage = !compact && !!o.url;
 
   return (
@@ -131,32 +122,35 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
 
       {o.type === "course" ? (
         <div className={clsx("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]")}>
-          <Tuile label="Distance" value={o.distance_km ? `${fmtDistance(o.distance_km, 2)}` : "—"} sub={o.dplus_m ? `${nombre(o.dplus_m, 0)} m D+` : null} />
-          <Tuile label="Objectif" value={o.temps_cible_sec ? o.temps_cible_str : "—"} sub={o.allure_cible_str} />
+          {/* Une tuile sans valeur ne s'affiche pas : la carte reste courte tant que l'objectif est vague */}
+          {o.distance_km > 0 && <Tuile label="Distance" value={fmtDistance(o.distance_km, 2)} sub={o.dplus_m ? `${nombre(o.dplus_m, 0)} m D+` : null} />}
+          {o.temps_cible_sec > 0 && <Tuile label="Objectif" value={o.temps_cible_str} sub={o.allure_cible_str} />}
           {o.realise ? (
             <>
               {/* Course courue : écart sur le temps final (réalisé − visé) */}
               <Tuile label="Réalisé" value={o.realise.temps_str}
                 sub={o.realise.titre ? `${o.realise.titre}` : ORIGINE_REALISE[o.realise.origine]} />
-              <Tuile label="Écart" value={fmtEcart(o.ecart_sec)}
-                sub={fmtEcartAllure(o.ecart_allure_sec_km)}
-                ton={o.ecart_sec == null ? null : o.ecart_sec <= 0 ? "bon" : "mauvais"} />
+              {o.ecart_sec != null && (
+                <Tuile label="Écart" value={fmtEcart(o.ecart_sec)} sub={fmtEcartAllure(o.ecart_allure_sec_km)}
+                  ton={o.ecart_sec <= 0 ? "bon" : "mauvais"} />
+              )}
             </>
           ) : (
             <>
-              <Tuile label="Prédiction"
-                value={o.prediction?.temps_str ?? "—"}
-                sub={o.prediction ? `base : ${o.prediction.base}` : "Pas assez de sorties ≥ 3 km"}
-                ton={o.ecart_prediction_sec == null ? null : o.ecart_prediction_sec <= 0 ? "bon" : "mauvais"} />
-              <Tuile label="Écart prévu" value={fmtEcart(o.ecart_prediction_sec)}
-                sub={o.ecart_prediction_sec == null ? null : "prédiction − objectif"}
-                ton={o.ecart_prediction_sec == null ? null : o.ecart_prediction_sec <= 0 ? "bon" : "mauvais"} />
+              {o.prediction && (
+                <Tuile label="Prédiction" value={o.prediction.temps_str} sub={`base : ${o.prediction.base}`}
+                  ton={o.ecart_prediction_sec == null ? null : o.ecart_prediction_sec <= 0 ? "bon" : "mauvais"} />
+              )}
+              {o.ecart_prediction_sec != null && (
+                <Tuile label="Écart prévu" value={fmtEcart(o.ecart_prediction_sec)} sub="prédiction − objectif"
+                  ton={o.ecart_prediction_sec <= 0 ? "bon" : "mauvais"} />
+              )}
             </>
           )}
           {!compact && !o.realise && (
             <>
-              <Tuile label="Volume à pied (4 sem.)" value={`${nombre(o.km_hebdo_4sem)} km/sem`} />
-              <Tuile label="Plus longue sortie" value={o.plus_longue_4sem_km ? `${nombre(o.plus_longue_4sem_km)} km` : "—"} sub="4 dernières semaines" />
+              <Tuile label="Sur 4 semaines" value={`${nombre(o.km_hebdo_4sem)} km/sem`} />
+              {o.plus_longue_4sem_km > 0 && <Tuile label="Plus longue sortie" value={`${nombre(o.plus_longue_4sem_km)} km`} sub="4 dernières semaines" />}
             </>
           )}
         </div>
@@ -183,13 +177,19 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
               </span>
             </p>
           )}
+          {o.necessaire_semaine != null && (
+            <p className="text-[13px] text-label-2">
+              Reste {nombre(o.reste)} {o.unite}, soit <span className="font-semibold text-label chiffres">{nombre(o.necessaire_semaine)} {o.unite}</span> par semaine
+              {o.debute_dans_jours ? ` à partir du ${fmtDate(o.date_debut)}` : ""} · {nombre(o.rythme_4sem)} {o.unite} par semaine ces 4 dernières semaines
+            </p>
+          )}
         </div>
       )}
 
       {!compact && o.notes && <p className="text-[13px] text-label-2 whitespace-pre-line">{o.notes}</p>}
       {avecTrace && traceOuvert && <TraceObjectif id={o.itineraire_id} />}
       {/* Actions : toujours au pied de la carte, même quand la voisine est plus haute */}
-      {(avecTrace || avecPreparation || avecPage) && (
+      {(avecTrace || avecPreparation || avecCompteRendu || avecPage) && (
         <div className="mt-auto pt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
           {avecTrace && (
             <button type="button" onClick={() => setTraceOuvert((v) => !v)} aria-expanded={traceOuvert} className="btn-gris btn-sm">
@@ -198,6 +198,9 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
           )}
           {avecPreparation && (
             <Link to={`/objectifs/preparation?id=${o.id}`} className="btn-teinte btn-sm">Préparer la course</Link>
+          )}
+          {avecCompteRendu && (
+            <Link to={`/objectifs/compte-rendu?id=${o.id}`} className="btn-teinte btn-sm">Compte rendu</Link>
           )}
           {avecPage && (
             <a href={o.url} target="_blank" rel="noreferrer" className="btn-texte text-[15px] whitespace-nowrap">Site officiel ↗</a>
@@ -268,6 +271,8 @@ function TraceCourse({ objectif, trace, setTrace, onImport }) {
     </div>
   );
 }
+
+const ANNEE = new Date().getFullYear();
 
 function ModalObjectif({ objectif, onClose }) {
   const qc = useQueryClient();
@@ -361,7 +366,7 @@ function ModalObjectif({ objectif, onClose }) {
       <div className="grid grid-cols-2 gap-x-3 gap-y-4">
         <L label="Titre" className="col-span-2">
           <input required className={inputCls} value={f.titre} onChange={set("titre")}
-            placeholder={f.type === "course" ? "Marathon de Paris" : "1000 km de course en 2026"} />
+            placeholder={f.type === "course" ? "Marathon de Paris" : `1000 km de course en ${ANNEE + 1}`} />
         </L>
         <L label="Sport">
           <Selecteur className={inputCls} value={f.sport} onChange={set("sport")}>
@@ -397,6 +402,15 @@ function ModalObjectif({ objectif, onClose }) {
           </>
         ) : (
           <>
+            <div className="col-span-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[13px] text-label-2 mr-1">Période</span>
+              {[ANNEE, ANNEE + 1].map((a) => (
+                <button type="button" key={a} onClick={() => setF((p) => ({ ...p, date_debut: `${a}-01-01`, date_cible: `${a}-12-31` }))}
+                  className={clsx("puce", f.date_debut === `${a}-01-01` && f.date_cible === `${a}-12-31` && "puce-active")}>
+                  Année {a}
+                </button>
+              ))}
+            </div>
             <L label="Mesure" className="col-span-2">
               <Selecteur className={inputCls} value={f.metrique} onChange={set("metrique")}>
                 {Object.entries(METRIQUES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}

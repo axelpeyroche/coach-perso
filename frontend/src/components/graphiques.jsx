@@ -76,11 +76,11 @@ export const grille = { stroke: "rgb(var(--gray))", strokeOpacity: 0.2, vertical
 export const curseur = { fill: "rgba(142,142,147,0.12)", radius: 6 };
 
 // Info-bulle : matériau verre, valeurs colorées selon la série
-export function InfoBulle({ active, payload, label, format }) {
+export function InfoBulle({ active, payload, label, format, labelFormatter }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="glass rounded-xl px-3 py-2 text-[12px] min-w-[120px]">
-      {label != null && <p className="text-label-2 mb-1">{label}</p>}
+      {label != null && <p className="text-label-2 mb-1">{labelFormatter ? labelFormatter(label, payload) : label}</p>}
       {payload.filter((p) => p.value != null).map((p) => (
         <p key={p.dataKey} className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-1.5 text-label">

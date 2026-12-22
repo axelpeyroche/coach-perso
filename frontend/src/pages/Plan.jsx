@@ -360,6 +360,7 @@ function CommentaireSeance({ s }) {
 function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
   const qc = useQueryClient();
   const [detail, setDetail] = useState(ouverte);
+  useEffect(() => { if (ouverte) setDetail(true); }, [ouverte]);   // demandée par la recherche, carte déjà affichée
   const [choix, setChoix] = useState(false);
   const [confirmSuppr, setConfirmSuppr] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -909,12 +910,17 @@ export default function Plan() {
   const [guidee] = useState(() => !!params.get("guidee"));
   // Lien depuis le Résumé : ?seance=ID ouvre directement le détail de cette séance
   const [aDetailler, setADetailler] = useState(() => Number(params.get("seance")) || null);
+  const semaineVoulue = (p) => (/^\d{4}-\d{2}-\d{2}$/.test(p.get("semaine") ?? "") ? debutDe(new Date(`${p.get("semaine")}T12:00:00`)) : null);
+  const [lundi, setLundi] = useState(() => semaineVoulue(params) ?? debutDe(new Date()));
+  // La recherche peut viser une séance d'une autre semaine alors que le Plan est déjà ouvert
   useEffect(() => {
-    if (!params.get("guidee") && !params.get("seance")) return;
-    const p = new URLSearchParams(params); p.delete("guidee"); p.delete("seance");
+    if (!["guidee", "seance", "semaine"].some((k) => params.get(k))) return;
+    const voulue = semaineVoulue(params);
+    if (voulue) { premiereSemaine.current = iso(voulue); setLundi(voulue); }
+    if (params.get("seance")) setADetailler(Number(params.get("seance")) || null);
+    const p = new URLSearchParams(params); ["guidee", "seance", "semaine"].forEach((k) => p.delete(k));
     setParams(p, { replace: true });
-  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [lundi, setLundi] = useState(() => debutDe(new Date()));
+  }, [params]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [modalActivite, setModalActivite] = useState(undefined);
   const [ajout, setAjout] = useState(false);
   const [importIa, setImportIa] = useState(false);

@@ -19,9 +19,9 @@ import ZonesCardiaques from "../components/ZonesCardiaques";
 import { axeX, axeY, grille, curseur, InfoBulle, Graphique } from "../components/graphiques";
 import { ProchainesSeances } from "./Plan";
 import { useAuth } from "../AuthContext";
-import { getActivites, getStatsCarnet, getAlertes } from "../api";
+import { getObjectifs, getActivites, getStatsCarnet, getAlertes } from "../api";
 import { PastilleTon } from "./Alertes";
-import { nombre, fmtDistance, fmtDate, appuie, pluriel } from "../carnet";
+import { fmtEcart, nombre, fmtDistance, fmtDate, appuie, pluriel } from "../carnet";
 import { Section, BoutonAjout, Chevron, Interrupteur } from "../components/ui";
 import { usePreferences, modifierPreferences, debutSemaine } from "../preferences";
 
@@ -89,11 +89,50 @@ function Indicateurs({ stats, favoris }) {
   );
 }
 
+// Prochaine course du calendrier : le temps qu'il reste, le temps visé et la prédiction du jour
+function ProchaineCourse({ o, autres }) {
+  const j = o.jours_restants;
+  const ecart = o.ecart_prediction_sec;
+  const chiffres = [
+    o.temps_cible_sec && ["Objectif", o.temps_cible_str, o.allure_cible_str],
+    o.prediction && ["Prédiction", o.prediction.temps_str, ecart == null ? null : ecart === 0 ? "pile l'objectif" : `${fmtEcart(ecart)} sur l'objectif`],
+    ["Volume à pied", `${nombre(o.km_hebdo_4sem)} km`, "par semaine, sur 4 semaines"],
+  ].filter(Boolean);
+  return (
+    <Section titre="Prochaine course" lien="/objectifs" libelleLien={autres > 0 ? `+ ${autres} autre${autres > 1 ? "s" : ""}` : "Objectifs"}>
+      <Link to={`/objectifs/preparation?id=${o.id}`} className="card p-4 flex flex-col md:flex-row md:items-center gap-x-8 gap-y-3">
+        <span className="flex items-center gap-4 min-w-0 md:flex-1">
+          <span className="shrink-0 text-center rounded-2xl bg-brand/[0.12] text-brand px-3 py-2 min-w-[68px]">
+            <span className="block font-rounded text-[24px] leading-7 font-bold chiffres">{j}</span>
+            <span className="block text-[12px] font-medium">{j > 1 ? "jours" : "jour"}</span>
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[17px] font-semibold leading-[22px] line-clamp-2">{o.titre}</span>
+            <span className="block text-[13px] text-label-2 mt-0.5">
+              {[fmtDate(o.date_cible), o.distance_km ? fmtDistance(o.distance_km) : null, o.dplus_m ? `${nombre(o.dplus_m, 0)} m D+` : null].filter(Boolean).join(" · ")}
+            </span>
+          </span>
+        </span>
+        <span className="grid grid-flow-col auto-cols-fr gap-3 md:gap-8">
+          {chiffres.map(([l, v, s]) => (
+            <span key={l} className="min-w-0">
+              <span className="block text-[12px] text-label-2">{l}</span>
+              <span className="block font-rounded text-[17px] font-bold chiffres whitespace-nowrap">{v}</span>
+              {s && <span className="block text-[12px] leading-4 text-label-2">{s}</span>}
+            </span>
+          ))}
+        </span>
+      </Link>
+    </Section>
+  );
+}
+
 // ── Blocs du Résumé : ordre et masquage réglables, par groupe ──────────────
 const BLOCS = [
   { cle: "indicateurs", titre: "Indicateurs épinglés", groupe: "semaine", large: true },
   { cle: "prochaines", titre: "À faire cette semaine", groupe: "semaine" },
   { cle: "zones", titre: "Zones cardiaques", groupe: "semaine" },
+  { cle: "course", titre: "Prochaine course", groupe: "semaine", large: true },
   { cle: "activites", titre: "Dernières activités", groupe: "semaine", large: true },
   { cle: "forme", titre: "FC repos, VFC, VO2max", groupe: "tendances", large: true },
   { cle: "semaines8", titre: "8 dernières semaines", groupe: "tendances", large: true },
@@ -221,6 +260,11 @@ export default function Accueil() {
   // Carnet vide = aucune séance du tout (pas seulement cette semaine)
   const vide = stats?.totaux?.total?.nb === 0;
 
+  const { data: objectifs } = useQuery({ queryKey: ["objectifs"], queryFn: getObjectifs, staleTime: 300_000 });
+  const courses = (objectifs ?? []).filter((o) => o.type === "course" && o.statut === "actif" && !o.realise && o.jours_restants >= 0 && o.date_cible)
+    .sort((a, b) => a.jours_restants - b.jours_restants);
+  const course = courses[0];
+
   const rendu = {
     indicateurs: () => (stats && !vide ? <Indicateurs stats={stats} favoris={prefs.favoris} /> : null),
     prochaines: () => <ProchainesSeances />,
@@ -229,6 +273,7 @@ export default function Accueil() {
         <ZonesCardiaques />
       </Section>
     ),
+    course: () => (course ? <ProchaineCourse o={course} autres={courses.length - 1} /> : null),
     activites: () => (
       <Section titre="Dernières activités" lien="/carnet">
         <Card pad={false}>

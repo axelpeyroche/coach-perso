@@ -22,7 +22,13 @@ function BarreNav({ action }) {
               <path d="M15 5l-7 7 7 7" />
             </svg>
           </button>
-        ) : <span />}
+        ) : (
+          <button type="button" onClick={() => window.dispatchEvent(new Event("ouvrir-recherche"))} aria-label="Rechercher dans le carnet" className="btn-verre">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className="w-[20px] h-[20px]">
+              <circle cx="10.8" cy="10.8" r="6.3" /><path d="M15.6 15.6L20.5 20.5" />
+            </svg>
+          </button>
+        )}
         <div className="barre-nav-actions flex items-center gap-2 min-w-0">{action}</div>
       </div>
     </div>,

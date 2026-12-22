@@ -58,7 +58,8 @@ function Heros({ b }) {
 
 // Chaque grandeur face à la période précédente et à la moyenne des quatre dernières
 function Comparaison({ b }) {
-  const t = b.totaux, p = b.precedente, m = b.moyenne4;
+  const t = b.totaux, p = b.precedente, m = b.moyenne4, a = b.an_dernier;
+  const colonnes = a ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-2" : "grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3";
   const lignes = [
     ["Temps", "duree_sec", duree],
     ["Distance", "km", (v) => `${nombre(v, 1)} km`],
@@ -74,20 +75,22 @@ function Comparaison({ b }) {
   );
   return (
     <Card pad={false}>
-      <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 px-4 pt-3 pb-1 text-[12px] text-label-2">
+      <div className={`grid ${colonnes} items-end px-4 pt-3 pb-1 text-[12px] leading-4 text-label-2`}>
         <span />
         <span className="text-right">{b.type === "semaine" ? "Sem. précédente" : "Mois précédent"}</span>
         <span className="text-right">Moyenne des 4</span>
+        {a && <span className="text-right">Un an plus tôt</span>}
       </div>
       <div className="divide-y-[0.5px] divide-separateur">
         {lignes.map(([l, k, f]) => (
-          <div key={k} className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 items-center px-4 py-2.5">
+          <div key={k} className={`grid ${colonnes} items-center px-4 py-2.5`}>
             <span>
               <span className="block text-[12px] text-label-2">{l}</span>
               <b className="block text-[17px] chiffres">{f(t[k])}</b>
             </span>
             <Ref v={t[k]} base={p?.[k]} f={f} />
             <Ref v={t[k]} base={m?.[k]} f={f} />
+            {a && <Ref v={t[k]} base={a[k]} f={f} />}
           </div>
         ))}
       </div>

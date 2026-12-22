@@ -54,6 +54,17 @@ def preparation(objectif_id: int, current_user: Utilisateur = Depends(get_curren
     return res
 
 
+@router.get("/api/objectifs/{objectif_id}/compte-rendu",
+            summary="Compte rendu d'une course courue : résultat, écart kilomètre par kilomètre, préparation")
+def compte_rendu(objectif_id: int, current_user: Utilisateur = Depends(get_current_user),
+                 db: Session = Depends(obtenir_session)):
+    import compte_rendu_service
+    import suivi_service as sv
+    limiter(f"compte-rendu:{current_user.id}", 20, 60)
+    return compte_rendu_service.compte_rendu(db, current_user, _objectif(db, current_user, objectif_id),
+                                             sv.aujourdhui(current_user))
+
+
 class PreparationSchema(BaseModel):
     coches: Optional[list[str]] = Field(None, max_length=200)
     ajouts: Optional[list[str]] = Field(None, max_length=30)

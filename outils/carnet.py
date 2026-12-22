@@ -38,9 +38,12 @@ donne le mouvement 3D d'un nouvel exercice (format décrit dans animations.py, e
 from __future__ import annotations
 
 import argparse
+import gzip
+import http.client
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -73,14 +76,28 @@ def _appel(methode: str, chemin: str, params: dict | None = None, corps=None):
     data = json.dumps(corps).encode("utf-8") if corps is not None else None
     req = urllib.request.Request(url, data=data, method=methode, headers={
         "X-Carnet-Token": token, "Content-Type": "application/json", "User-Agent": "carnet-cli",
+        # Réponse compressée : l'export passe de 850 ko à une centaine, il se coupe bien moins
+        "Accept-Encoding": "gzip",
     })
-    try:
-        # Marge pour les calculs longs (le serveur ne dort pas sur Northflank)
-        with urllib.request.urlopen(req, timeout=120) as r:
-            brut = r.read().decode("utf-8")
-            return json.loads(brut) if "json" in r.headers.get("Content-Type", "") else brut
-    except urllib.error.HTTPError as e:
-        sys.exit(f"Erreur {e.code} : {e.read().decode('utf-8', 'replace')}")
+    # Une lecture coupée se relance sans risque ; une écriture jamais (elle a pu passer)
+    essais = 5 if methode == "GET" else 1
+    for n in range(1, essais + 1):
+        try:
+            # Marge pour les calculs longs (le serveur ne dort pas sur Northflank)
+            with urllib.request.urlopen(req, timeout=120) as r:
+                octets = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    octets = gzip.decompress(octets)
+                brut = octets.decode("utf-8")
+                return json.loads(brut) if "json" in r.headers.get("Content-Type", "") else brut
+        except urllib.error.HTTPError as e:
+            sys.exit(f"Erreur {e.code} : {e.read().decode('utf-8', 'replace')}")
+        except (http.client.HTTPException, EOFError, gzip.BadGzipFile, ConnectionError, TimeoutError,
+                urllib.error.URLError) as e:
+            if n == essais:
+                suite = "" if methode == "GET" else " L'écriture a pu passer : vérifier avant de recommencer."
+                sys.exit(f"Connexion interrompue ({type(e).__name__}) après {n} essai(s).{suite}")
+            time.sleep(2 * n)
 
 
 def cmd_export(a):

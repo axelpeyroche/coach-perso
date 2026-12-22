@@ -234,6 +234,15 @@ def bilan_periode(db: Session, user: Utilisateur, type_: str, ref: Optional[str]
         quatre.append(_totaux(_entre(tous, *tronquee(d4, f4))))
     moy = {k: round(sum(q[k] for q in quatre) / 4, 1) for k in quatre[0]} if any(q["nb"] for q in quatre) else None
 
+    # Mois : aussi le même mois un an plus tôt (saison comparable), s'il contient des séances
+    an_dernier = None
+    if type_ == "mois":
+        da, fa = _bornes("mois", _ref("mois", debut.replace(year=debut.year - 1)), auj)
+        # Mois passé : le mois entier (février peut compter un jour de plus ou de moins)
+        an_dernier = _totaux(_entre(tous, *(tronquee(da, fa) if en_cours else (da, fa))))
+        if not an_dernier["nb"]:
+            an_dernier = None
+
     par_jour: dict[date, dict] = {}
     for a in acts:
         j = par_jour.setdefault(a.debut.date(), {"min": 0, "charge": 0.0, "km": 0.0})
@@ -267,7 +276,7 @@ def bilan_periode(db: Session, user: Utilisateur, type_: str, ref: Optional[str]
         "ref_precedente": _ref(type_, pd) if pf >= cs._lundi(premiere) - timedelta(days=31) else None,
         "ref_suivante": _ref(type_, suiv) if suiv <= auj else None,
         "totaux": t,
-        "precedente": prec, "moyenne4": moy, "a_date": en_cours,
+        "precedente": prec, "moyenne4": moy, "an_dernier": an_dernier, "a_date": en_cours,
         "jours": jours, "jours_actifs": len(par_jour),
         "intensite": _intensite(acts),
         "sommeil": {**som, "precedente_h": som_prec["moyenne_h"] if som_prec else None} if som else None,

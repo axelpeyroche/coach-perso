@@ -91,7 +91,7 @@ export function pluriel(n, mot, mots = `${mot}s`) {
 }
 
 // Le bon verbe selon l'appareil : on touche un écran, on clique avec une souris
-const TACTILE = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+export const TACTILE = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 export const APPUIE = TACTILE ? "Touche" : "Clique sur";
 export const appuie = APPUIE.toLowerCase();
 
@@ -99,3 +99,14 @@ export const appuie = APPUIE.toLowerCase();
 export const inputCls = "champ";
 export const btnPrimaire = "btn-primaire";
 export const btnSecondaire = "btn-gris";
+
+// Écart de temps signé : « +4 min 19 », « −1 h 02 min 05 »
+export function fmtEcart(sec) {
+  if (sec == null) return "—";
+  const a = Math.round(Math.abs(sec));
+  const signe = sec > 0 ? "+" : sec < 0 ? "−" : "";
+  const h = Math.floor(a / 3600);
+  const m = Math.floor((a % 3600) / 60);
+  const s = String(a % 60).padStart(2, "0");
+  return h ? `${signe}${h} h ${String(m).padStart(2, "0")} min ${s}` : `${signe}${m} min ${s}`;
+}

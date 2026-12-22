@@ -29,6 +29,8 @@ const Saison = lazy(() => import("./pages/Saison"));
 const Alertes = lazy(() => import("./pages/Alertes"));
 const SanteCarnet = lazy(() => import("./pages/SanteCarnet"));
 const PreparationCourse = lazy(() => import("./pages/PreparationCourse"));
+const CompteRendu = lazy(() => import("./pages/CompteRendu"));
+const RechercheGlobale = lazy(() => import("./components/RechercheGlobale"));
 const MonIA = lazy(() => import("./pages/MonIA"));
 const RecapStories = lazy(() => import("./components/RecapStories"));
 const Confidentialite = lazy(() => import("./pages/Confidentialite"));
@@ -471,7 +473,7 @@ function SynchroIntervals() {
       if (document.visibilityState !== "visible") return;
       synchroIntervals().then((r) => {
         if (r.nouvelles || r.completees || r.traces || r.mesures) {
-          ["activites", "stats-carnet", "objectifs", "plan", "carte-traces", "intervals", "analyses", "mesures", "profil-fc", "forme-jour", "records", "saison", "alertes", "preparation"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+          ["activites", "stats-carnet", "objectifs", "plan", "carte-traces", "intervals", "analyses", "mesures", "profil-fc", "forme-jour", "records", "saison", "alertes", "preparation", "compte-rendu", "recherche"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
         }
       }).catch(() => {});
     };
@@ -655,6 +657,7 @@ export default function App() {
             <HorsLigne />
             <TirerPourSynchroniser />
             <RecapAnnee />
+            <Suspense fallback={null}><RechercheGlobale /></Suspense>
             <button type="button" className="lien-evitement btn-primaire"
               onClick={() => document.getElementById("contenu")?.focus()}>Aller au contenu</button>
             <div className="min-h-screen flex" style={{ overflowX: "clip" }}>
@@ -669,6 +672,14 @@ export default function App() {
                     </p>
                   )}
                 </NavLink>
+                <button type="button" onClick={() => window.dispatchEvent(new Event("ouvrir-recherche"))}
+                  className="mb-3 flex items-center gap-2 h-9 px-3 rounded-xl bg-remplissage text-[15px] text-label-2 hover:text-label transition text-left">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className="w-4 h-4 shrink-0" aria-hidden="true">
+                    <circle cx="10.8" cy="10.8" r="6.3" /><path d="M15.6 15.6L20.5 20.5" />
+                  </svg>
+                  <span className="flex-1">Rechercher</span>
+                  <kbd className="text-[11px] font-sans text-label-2">Ctrl K</kbd>
+                </button>
                 {NAV.map(n => <SidebarLink key={n.to} {...n} />)}
               </aside>
 
@@ -700,6 +711,7 @@ export default function App() {
                   <Route path="/alertes"    element={<Alertes />} />
                   <Route path="/sante-carnet" element={<SanteCarnet />} />
                   <Route path="/objectifs/preparation" element={<PreparationCourse />} />
+                  <Route path="/objectifs/compte-rendu" element={<CompteRendu />} />
                   <Route path="/spotify"    element={<RetourSpotify />} />
                   <Route path="*"           element={<Navigate to="/" replace />} />
                 </Routes>
