@@ -10,7 +10,7 @@ import ModalActivite from "../components/ModalActivite";
 import FicheActivite from "../components/FicheActivite";
 import api, { getActivite, getActivites } from "../api";
 import { CRITERES_VIDES, PanneauFiltres, RETRAIT, detailFiltre, nbActifs, resume, useFiltresCarnet, versParams } from "../components/FiltresCarnet";
-import { SPORTS, nombre, fmtDuree } from "../carnet";
+import { SPORTS, nombre, fmtDuree, pluriel } from "../carnet";
 
 const PAGE = 50;
 
@@ -30,6 +30,13 @@ function useDiffere(valeur, delai = 300) {
 
 export default function Carnet() {
   const [sport, setSport] = useState("");
+  // « Séances seulement » : masque les trajets (vélotaf, marches sans titre) ; choix gardé sur cet appareil
+  const [sansTrajets, setSansTrajets] = useState(() => localStorage.getItem("carnet_sans_trajets") === "1");
+  const basculerTrajets = () => {
+    localStorage.setItem("carnet_sans_trajets", sansTrajets ? "0" : "1");
+    setSansTrajets(!sansTrajets);
+    setLimite(PAGE);
+  };
   const [q, setQ] = useState("");
   const [limite, setLimite] = useState(PAGE);
   const [modal, setModal] = useState(undefined); // undefined = fermé, null = création, objet = édition
@@ -52,13 +59,13 @@ export default function Carnet() {
   const { data: meta } = useFiltresCarnet();
   const majCriteres = (c) => { setCriteres(c); setLimite(PAGE); };
   const actifs = nbActifs(criteres);
-  const filtre = !!(q || sport || actifs);
+  const filtre = !!(q || sport || actifs || sansTrajets);
 
   const qDiff = useDiffere(q);
   const avances = useDiffere(JSON.stringify(versParams(criteres)));
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ["activites", { sport, q: qDiff, avances, limite }],
-    queryFn: () => getActivites({ sport: sport || undefined, q: qDiff.trim() || undefined, ...JSON.parse(avances), limit: limite }),
+    queryKey: ["activites", { sport, q: qDiff, avances, limite, sansTrajets }],
+    queryFn: () => getActivites({ sport: sport || undefined, q: qDiff.trim() || undefined, ...JSON.parse(avances), limit: limite, sans_trajets: sansTrajets || undefined }),
     placeholderData: keepPreviousData,
   });
 
@@ -162,6 +169,11 @@ export default function Carnet() {
         )}
         {sportsFiltre.length > 1 && (
         <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-4 px-4 md:mx-0 md:px-0">
+          {(presents?.velo > 0 || presents?.marche > 0) && (
+            <button type="button" aria-pressed={sansTrajets} onClick={basculerTrajets}
+              title="Masque les vélotafs et les marches ou sorties vélo sans titre de moins d’une heure"
+              className={`puce ${sansTrajets ? "puce-active" : ""}`}>Séances seulement</button>
+          )}
           {[["", "Tout"], ...sportsFiltre.map((k) => [k, `${SPORTS[k].emoji} ${SPORTS[k].label}`])].map(([k, l]) => (
             <button key={k} onClick={() => { setSport(k); setLimite(PAGE); }}
               className={`puce ${sport === k ? "puce-active" : ""}`}>
@@ -203,7 +215,7 @@ export default function Carnet() {
                   {new Date(`${g.cle}-15`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
                 </h2>
                 <span className="text-[13px] text-label-2 chiffres">
-                  {g.items.length} · {fmtDuree(g.sec)}{g.km ? ` · ${nombre(g.km)} km` : ""}
+                  {pluriel(g.items.length, "activité")} · {fmtDuree(g.sec)}{g.km ? ` · ${nombre(g.km)} km` : ""}
                 </span>
               </div>
               <Card pad={false} className="py-1">

@@ -6,7 +6,7 @@ import Card from "./Card";
 import Aide from "./Aide";
 import { duree } from "./BilanBlocs";
 import { getCalendrier, modifierPrevue } from "../api";
-import { fmtDate, nombre, sportInfo, fmtDistance } from "../carnet";
+import { fmtDate, nombre, sportInfo, fmtDistance, APPUIE } from "../carnet";
 import { joursSemaine, usePreferences } from "../preferences";
 import { Squelettes } from "./ui";
 
@@ -106,7 +106,7 @@ function Detail({ j, auj, onFiche, onDeplacer, enDeplacement }) {
               <span className="flex-1 min-w-0">
                 <span className="block text-[15px] leading-[19px]">{a.titre || sportInfo(a.sport).label}</span>
                 <span className="block text-[12px] text-label-2 chiffres">
-                  {[a.type, duree(a.duree_sec), a.distance_km >= 0.5 && `${fmtDistance(a.distance_km, 1)}`, a.dplus_m >= 50 && `${a.dplus_m} m D+`, a.prevue && "prévue au plan"].filter(Boolean).join(" · ")}
+                  {[a.type, duree(a.duree_sec), a.distance_km >= 0.5 && `${fmtDistance(a.distance_km, 1)}`, a.dplus_m >= 50 && `${nombre(a.dplus_m, 0)} m D+`, a.prevue && "prévue au plan"].filter(Boolean).join(" · ")}
                 </span>
               </span>
             </button>
@@ -209,7 +209,7 @@ export default function CalendrierCarnet({ onFiche }) {
 
       {deplace && (
         <div role="status" className="rounded-[12px] bg-brand/[0.12] text-brand px-4 py-2.5 flex items-center gap-3">
-          <p className="flex-1 text-[14px] leading-[19px]">Touche le jour où placer « {deplace.titre} ».</p>
+          <p className="flex-1 text-[14px] leading-[19px]">{APPUIE} le jour où placer « {deplace.titre} ».</p>
           <button type="button" className="btn-texte shrink-0" onClick={() => setDeplace(null)}>Annuler</button>
         </div>
       )}

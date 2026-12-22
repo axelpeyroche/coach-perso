@@ -9,6 +9,7 @@ import {
 import clsx from "clsx";
 import Card from "../components/Card";
 import Page from "../components/Page";
+import Sommaire from "../components/Sommaire";
 import { Section, Segmente, Onglets, Chevron, Squelettes } from "../components/ui";
 import Aide, { FicheAide } from "../components/Aide";
 import Feuille from "../components/Feuille";
@@ -26,7 +27,7 @@ import {
 } from "../components/CorpsAnalyses";
 import api, { getAnalyses } from "../api";
 import { useMontre } from "../montre";
-import { fmtAllureSec, fmtDate, fmtDuree, nombre, sportInfo, fmtDistance } from "../carnet";
+import { fmtAllureSec, fmtDate, fmtDuree, nombre, sportInfo, fmtDistance, pluriel, APPUIE } from "../carnet";
 
 const BLEU = "rgb(var(--blue))";
 const ORANGE = "rgb(var(--orange))";
@@ -115,7 +116,7 @@ function FormeFatigue({ f }) {
         <p className="font-rounded text-[34px] leading-10 font-bold chiffres mt-1">{signe(a.tsb)}</p>
         <span className={clsx("badge text-[12px]", ETATS[a.etat.code])}>{a.etat.label}</span>
         <div className="grid grid-cols-2 gap-2 mt-3">
-          <Tuile label="Forme de fond (CTL)" value={nombre(a.ctl, 0)} />
+          <Tuile label="Forme (CTL)" value={nombre(a.ctl, 0)} />
           <Tuile label="Fatigue (ATL)" value={nombre(a.atl, 0)} />
           <Tuile label="Rampe 7 j" value={signe(a.rampe_7j, 1)} sub={a.rampe_pct != null ? `${signe(a.rampe_pct)} % de CTL` : null} />
           <Tuile label="Charge du jour" value={nombre(a.charge, 0)} />
@@ -132,7 +133,7 @@ function FormeFatigue({ f }) {
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={32} />
               {zoom(data)}
-              <YAxis {...axeY} />
+              <YAxis {...axeY} domain={[(v) => Math.min(0, Math.floor(v / 50) * 50), (v) => Math.ceil(v / 50) * 50]} allowDecimals={false} />
               <Tooltip cursor={ligneCurseur} content={<InfoBulle format={(v) => nombre(v, 0)} />} />
               <ReferenceLine y={0} stroke={GRIS} strokeOpacity={0.5} />
               <Bar dataKey="tsb" name="Fraîcheur (TSB)" fill={VERT} fillOpacity={0.35} maxBarSize={4} />
@@ -163,8 +164,8 @@ function Zones({ z }) {
   const b4 = z.bilan_4s, b12 = z.bilan_12s;
   const verdict = b4.bas_pct == null ? null
     : b4.bas_pct >= 75 ? "Répartition polarisée respectée : l'essentiel en endurance facile."
-      : b4.bas_pct >= 60 ? "Un peu trop de temps en intensité modérée : ralentis les sorties faciles."
-        : "Trop d'intensité : la majorité du temps devrait se passer en zones 1-2.";
+      : b4.bas_pct >= 60 ? "Part de facile un peu sous le repère courant de 75 à 80 %."
+        : "Part de facile nettement sous le repère courant de 75 à 80 % (zones 1-2).";
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       <Card>
@@ -300,7 +301,7 @@ function ZonesEvolution({ e, actuelles }) {
         {actuelles?.reference && (
           <p className="text-[12px] text-label-2 mt-3">
             Seuil tiré de « {actuelles.reference.titre || "séance"} » ({fmtDate(actuelles.reference.date)})
-            {actuelles.reference.nb_efforts > 1 ? `, confirmé par ${actuelles.reference.nb_efforts - 1} autre(s) effort(s) soutenu(s)` : ""}.
+            {actuelles.reference.nb_efforts > 1 ? `, confirmé par ${pluriel(actuelles.reference.nb_efforts - 1, "autre effort soutenu", "autres efforts soutenus")}` : ""}.
           </p>
         )}
         {(e.changements ?? []).length > 0 && (
@@ -385,7 +386,7 @@ function Recuperation({ r }) {
             <Tuile label="FC repos" value={a?.fc_repos != null ? `${nombre(a.fc_repos, 0)} bpm` : "—"} sub={a?.fc_ref != null ? `réf. ${nombre(a.fc_ref, 0)} bpm` : null} />
             <Tuile label="Dernière nuit" value={s?.derniere ? `${nombre(s.derniere.heures)} h` : "—"} sub={s?.derniere ? court(s.derniere.jour) : null} />
             <Tuile label="Sommeil 7 j" value={s?.moy_7j != null ? `${nombre(s.moy_7j)} h` : "—"}
-              sub={s?.moy_28j != null ? `28 j : ${nombre(s.moy_28j)} h · ${s.nuits_courtes_7j} nuit(s) < 7 h` : null} />
+              sub={s?.moy_28j != null ? `28 j : ${nombre(s.moy_28j)} h · ${pluriel(s.nuits_courtes_7j, "nuit")} < 7 h` : null} />
           </div>
           <p className="text-[12px] text-label-3 mt-3">Écart à ta moyenne des 60 jours précédents (en écarts-types) : VFC haute et FC repos basse = bien récupéré.</p>
         </Card>
@@ -833,7 +834,19 @@ const ts = (iso) => new Date(`${iso.slice(0, 10)}T12:00`).getTime();
 const moisCourt = (m) => fmtDate(`${m}-01`, { month: "short", year: "2-digit" });
 const axeTemps = {
   type: "number", dataKey: "t", scale: "time", domain: ["dataMin", "dataMax"], minTickGap: 32,
-  tickFormatter: (t) => new Date(t).toLocaleDateString("fr-FR", { month: "short" }),
+  tickFormatter: (t) => new Date(t).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }),
+};
+// Un repère au 1er de chaque mois : sans cela, recharts peut afficher deux fois le même mois
+const debutsDeMois = (pts) => {
+  const ts_ = pts.map((p) => p.t);
+  const [min, max] = [Math.min(...ts_), Math.max(...ts_)];
+  const out = [];
+  if (!pts.length) return out;
+  for (const d = new Date(min); d.getTime() <= max; d.setMonth(d.getMonth() + 1)) {
+    d.setDate(1);
+    if (d.getTime() >= min) out.push(d.getTime());
+  }
+  return out;
 };
 // L'axe numérique passe un horodatage en libellé : on affiche celui de la ligne survolée
 const InfoBulleT = (props) => <InfoBulle {...props} label={props.payload?.[0]?.payload?.label} />;
@@ -931,7 +944,7 @@ function SignauxNuit({ s }) {
           {a.alerte ? "Inhabituelle" : "Normale"}
         </span>
       ) : null}
-      note={`Comparés à tes 28 nuits précédentes. Une respiration plus rapide d'au moins 1 /min ou une SpO2 en baisse de 2 points (ou sous 93 %) annoncent souvent une infection qui couve, avant même les symptômes. ${s.nuits_alerte_60j} nuit(s) inhabituelle(s) sur 60 jours.`}>
+      note={`Comparés à tes 28 nuits précédentes. Une respiration plus rapide d'au moins 1 /min ou une SpO2 en baisse de 2 points (ou sous 93 %) annoncent souvent une infection qui couve, avant même les symptômes. ${pluriel(s.nuits_alerte_60j, "nuit inhabituelle", "nuits inhabituelles")} sur 60 jours.`}>
       {a?.message && <p className={clsx("rounded-xl px-3 py-2 text-[13px] leading-[18px] mb-3", a.alerte ? "bg-ios-red/[0.12] text-ios-red" : "bg-remplissage text-label-2")}>{a.message}</p>}
       {a?.signaux?.length > 0 && (
         <div className="grid grid-cols-2 gap-2 mb-3">
@@ -1056,7 +1069,7 @@ function DetteSommeil({ s }) {
         <p className={clsx("font-rounded text-[34px] leading-10 font-bold chiffres mt-1", s.dette_7j > 5 ? "text-ios-red" : s.dette_7j > 2 ? "text-ios-orange" : "text-ios-green")}>
           {dette(s.dette_7j)}
         </p>
-        <p className="text-[12px] text-label-2">{s.nuits_7j} nuit(s) mesurée(s) · besoin {hm(s.besoin_h)} par nuit</p>
+        <p className="text-[12px] text-label-2">{pluriel(s.nuits_7j, "nuit mesurée", "nuits mesurées")} · besoin {hm(s.besoin_h)} par nuit</p>
         <div className="grid grid-cols-2 gap-2 mt-3">
           <Tuile label="Dette 14 nuits" value={dette(s.dette_14j)} sub={s.nuits_14j ? `${s.nuits_14j} nuits mesurées` : null} />
           <Tuile label="Régularité" value={reg != null ? `± ${nombre(reg, 0)} min` : "—"} sub={verdictReg ? `durée ${verdictReg}` : "il faut 7 nuits"} />
@@ -1179,7 +1192,7 @@ function Efficacite({ ef }) {
       <ResponsiveContainer width="100%" height={220}>
         <ComposedChart data={data} margin={{ left: 0, right: 8, top: 4 }}>
           <CartesianGrid {...grille} />
-          <XAxis {...axeX} {...axeTemps} />
+          <XAxis {...axeX} {...axeTemps} ticks={debutsDeMois(data)} />
           <YAxis {...axeY} domain={["dataMin - 0.05", "dataMax + 0.05"]} width={36} tickFormatter={(v) => nombre(v, 2)} />
           <Tooltip cursor={ligneCurseur} content={<InfoBulleT format={(v) => nombre(v, 2)} />} />
           <Line dataKey="ef" name="Sortie" stroke="none" isAnimationActive={false} dot={{ r: 3, strokeWidth: 0, fill: VERT, fillOpacity: 0.45 }} activeDot={{ r: 5 }} />
@@ -1273,7 +1286,7 @@ function Foulee({ f }) {
       <ResponsiveContainer width="100%" height={220}>
         <ComposedChart data={data} margin={{ left: 0, right: 8, top: 4 }}>
           <CartesianGrid {...grille} />
-          <XAxis {...axeX} {...axeTemps} />
+          <XAxis {...axeX} {...axeTemps} ticks={debutsDeMois(data)} />
           <YAxis {...axeY} domain={["auto", "auto"]} width={40} tickFormatter={(v) => nombre(v, m.dec)} />
           <Tooltip cursor={ligneCurseur} content={<InfoBulleT format={fmt} />} />
           <Line dataKey="v_autre" name="Autre allure" stroke="none" isAnimationActive={false} dot={{ r: 2, strokeWidth: 0, fill: GRIS, fillOpacity: 0.35 }} activeDot={{ r: 4 }} />
@@ -1497,14 +1510,14 @@ function Correlation({ c }) {
   const couleur = !ok || c.conforme == null ? GRIS : c.conforme ? VERT : ORANGE;
   return (
     <Graphe titre={c.titre} couleur={BLEU} aide="correlations"
-      sousTitre={ok ? `r = ${nombre(c.r, 2)} · ${c.force} · ${c.n} points` : `${c.n} point(s) · il en faut au moins 8`}
+      sousTitre={ok ? `r = ${nombre(c.r, 2)} · ${c.force} · ${c.n} points` : `${pluriel(c.n, "point")} · il en faut au moins 8`}
       action={ok && c.conforme != null ? (
         <span className={clsx("badge text-[11px] shrink-0", c.conforme ? "bg-ios-green/15 text-ios-green" : "bg-ios-orange/15 text-ios-orange")}>
           {c.conforme ? "Attendu" : "Inattendu"}
         </span>
       ) : null}
       note={c.explication}>
-      {c.n ? (
+      {ok ? (
         <ResponsiveContainer width="100%" height={180}>
           <ScatterChart margin={{ left: 0, right: 0, top: 4, bottom: 4 }}>
             <CartesianGrid {...grille} />
@@ -1525,7 +1538,7 @@ function Correlation({ c }) {
             <Scatter data={c.points} fill={couleur} fillOpacity={0.6} />
           </ScatterChart>
         </ResponsiveContainer>
-      ) : <Vide>Pas encore de données sur cette période : elles apparaîtront avec tes prochaines séances.</Vide>}
+      ) : <Vide>Le nuage s’affichera à partir de 8 points communs aux deux mesures.</Vide>}
       <p className="text-[11px] text-label-3 mt-1">X : {c.x_label} · Y : {c.y_label}</p>
     </Graphe>
   );
@@ -1560,7 +1573,6 @@ function Constat({ c, onOuvrir }) {
 }
 
 function Essentiel({ constats, onOuvrir }) {
-  const [fiche, setFiche] = useState(null);
   const compte = (ton) => constats.filter((c) => c.ton === ton).length;
   const resume = [["alerte", "à traiter"], ["attention", "à surveiller"], ["bon", compte("bon") > 1 ? "bons signes" : "bon signe"]]
     .filter(([ton]) => compte(ton)).map(([ton, l]) => `${compte(ton)} ${l}`).join(" · ");
@@ -1578,12 +1590,33 @@ function Essentiel({ constats, onOuvrir }) {
           <Card><Vide>Pas encore assez de données pour dégager des constats. Ils apparaîtront avec tes séances et tes mesures du matin.</Vide></Card>
         )}
         <p className="text-[12px] text-label-3 px-1">
-          Constats calculés par règles à partir de tes données, du plus urgent au plus anecdotique. Touche un constat pour voir le détail.
+          Constats calculés par règles à partir de tes données, du plus urgent au plus anecdotique. {APPUIE} un constat pour voir le détail.
         </p>
       </Section>
-      <Section titre="Glossaire">
+      <Glossaire />
+    </>
+  );
+}
+
+// Glossaire : replié sur le champ de recherche, la liste complète s'ouvre à la demande
+const sansAccent = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const FICHES = Object.entries(GLOSSAIRE).sort(([, a], [, b]) => a.titre.localeCompare(b.titre, "fr"));
+
+function Glossaire() {
+  const [fiche, setFiche] = useState(null);
+  const [cherche, setCherche] = useState("");
+  const [tout, setTout] = useState(false);
+  const mot = sansAccent(cherche.trim());
+  const liste = mot ? FICHES.filter(([, g]) => sansAccent(g.titre).includes(mot)) : tout ? FICHES : [];
+  return (
+    <Section titre="Glossaire" action={!mot && (
+      <button type="button" className="btn-texte" onClick={() => setTout((v) => !v)}>{tout ? "Replier" : `Les ${FICHES.length} fiches`}</button>
+    )}>
+      <input type="search" className="champ" value={cherche} onChange={(e) => setCherche(e.target.value)}
+        placeholder="Chercher un terme : VFC, allure critique…" aria-label="Chercher dans le glossaire" />
+      {liste.length > 0 && (
         <div className="card overflow-hidden md:columns-2 md:gap-0">
-          {Object.entries(GLOSSAIRE).map(([cle, g]) => (
+          {liste.map(([cle, g]) => (
             <button type="button" key={cle} onClick={() => setFiche(cle)}
               className="ligne w-full text-left break-inside-avoid active:bg-remplissage hover:bg-remplissage/60 transition">
               <span className="flex-1 min-w-0 truncate text-[16px]">{g.titre}</span>
@@ -1591,13 +1624,14 @@ function Essentiel({ constats, onOuvrir }) {
             </button>
           ))}
         </div>
-      </Section>
+      )}
+      {mot && !liste.length && <p className="text-[15px] text-label-2 px-1">Aucune fiche ne porte ce nom.</p>}
       {fiche && (
         <Feuille titre={GLOSSAIRE[fiche].titre} onClose={() => setFiche(null)}>
           <FicheAide sujet={fiche} />
         </Feuille>
       )}
-    </>
+    </Section>
   );
 }
 
@@ -1676,7 +1710,7 @@ export default function Analyses() {
       {createPortal(
         <div className={clsx("hidden md:block fixed top-0 left-60 right-0 z-20 pointer-events-none transition duration-200",
           flottant ? "opacity-100" : "opacity-0 -translate-y-2")} aria-hidden={!flottant}>
-          <div className="mx-auto max-w-6xl px-8 pt-3">
+          <div className={clsx("mx-auto max-w-6xl px-8 py-2.5 bg-fond", flottant && "pointer-events-auto")}>
             <Onglets className={clsx("w-fit", flottant && "pointer-events-auto")} options={ONGLETS} valeur={onglet} onChange={choisir} />
           </div>
         </div>,
@@ -1697,6 +1731,7 @@ export default function Analyses() {
 
       {onglet === "capacites" && (
         <>
+          <Sommaire />
           <Ancre id="profil_athlete">
             <Section titre="Profil d'athlète">
               <ProfilAthlete p={a.capacites?.profil} />
@@ -1730,6 +1765,7 @@ export default function Analyses() {
 
       {onglet === "corps" && (
         <>
+          <Sommaire />
           <Section titre="Récupération">
             <Ancre id="recuperation" className="space-y-2.5"><Recuperation r={a.recuperation} /></Ancre>
             {a.corps?.vfc_tendance && <Ancre id="tendance_vfc"><TendanceVfc t={a.corps.vfc_tendance} /></Ancre>}
@@ -1760,13 +1796,18 @@ export default function Analyses() {
       )}
 
       {onglet === "sommeil" && (
-        <Section titre="Sommeil">
-          <Ancre id="dette" className="space-y-2.5"><DetteSommeil s={a.sommeil} /></Ancre>
-          <Ancre id="fenetre"><FenetreSommeil c={a.corps?.chronotype} /></Ancre>
-          <Nuits r={a.recuperation} />
-          <Ancre id="regularite"><RegulariteSommeil /></Ancre>
-          <ChronologieSommeil />
-        </Section>
+        <>
+          <Sommaire />
+          <Section titre="Durée et horaires">
+            <Ancre id="dette" className="space-y-2.5"><DetteSommeil s={a.sommeil} /></Ancre>
+            <Ancre id="fenetre"><FenetreSommeil c={a.corps?.chronotype} /></Ancre>
+          </Section>
+          <Section titre="Tendance des nuits">
+            <Nuits r={a.recuperation} />
+            <Ancre id="regularite"><RegulariteSommeil /></Ancre>
+          </Section>
+          <Section titre="Déroulé des nuits"><ChronologieSommeil /></Section>
+        </>
       )}
 
       {onglet === "technique" && (

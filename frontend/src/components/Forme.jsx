@@ -116,7 +116,7 @@ export function FormeGraphiques() {
           {mesures.map((m) => <Courbe key={m.cle} m={m} />)}
         </div>
         <p className="text-[12px] text-label-2 mt-4">
-          FC au repos qui monte ou VFC qui baisse durablement (7 j vs 28 j) : fatigue, stress ou début de maladie, à surveiller avant d'enchaîner les grosses séances.
+          FC au repos qui monte ou VFC qui baisse durablement (7 j vs 28 j) : cela accompagne souvent la fatigue, le stress ou un début de maladie.
         </p>
       </Card>
     </Section>

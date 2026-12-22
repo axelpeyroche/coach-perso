@@ -60,11 +60,11 @@ function Barres({ rep, pied }) {
         {visibles.map((c) => <span key={c.cle} style={{ width: `${(c.sec / rep.total) * 100}%`, background: c.couleur }} />)}
       </div>
       <div>
-        {rep.classes.map((c) => {
+        {visibles.map((c) => {
           const part = (c.sec / rep.total) * 100;
           const rythme = c.km > 0.05 && c.sec > 0 ? (pied ? `${mmss(c.sec / c.km)} /km` : `${nombre((c.km / c.sec) * 3600, 1)} km/h`) : null;
           return (
-            <div key={c.cle} className={`flex items-center gap-2.5 py-1.5 border-b border-separateur last:border-0 ${c.sec < 1 ? "opacity-45" : ""}`}>
+            <div key={c.cle} className={`flex items-center gap-2.5 py-1.5 border-b border-separateur last:border-0`}>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: c.couleur }} />
               <span className="flex-1 min-w-0">
                 <span className="block text-[14px] font-medium leading-tight">{c.nom}</span>

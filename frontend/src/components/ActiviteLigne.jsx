@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { sportInfo, fmtDateHeure, SOURCES, fmtDistance, fmtAllureSec, fmtVitesse } from "../carnet";
+import { sportInfo, fmtDateHeure, SOURCES, fmtDistance, fmtAllureSec, fmtVitesse, nombre } from "../carnet";
 import FeuilleRpe from "./FeuilleRpe";
 
 // Ligne compacte d'une activité (liste du carnet, dernières activités de l'accueil).
@@ -14,7 +14,7 @@ export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
   const metriques = [
     a.duree_str,
     a.distance_km != null && `${fmtDistance(a.distance_km, 2)}`,
-    a.dplus_m ? `${a.dplus_m} m D+` : null,
+    a.dplus_m ? `${nombre(a.dplus_m, 0)} m D+` : null,
     a.allure_sec_km && !a.vitesse_kmh ? fmtAllureSec(a.allure_sec_km) : null,
     a.vitesse_kmh ? fmtVitesse(a.vitesse_kmh) : null,
     a.fc_moyenne_bpm ? `♥ ${a.fc_moyenne_bpm}` : null,
@@ -39,7 +39,7 @@ export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
             <span className="badge shrink-0 bg-remplissage text-label-2">{a.type_seance.label}</span>
           )}
         </span>
-        <span className="block text-[13px] text-label-2 truncate chiffres">
+        <span className="block text-[13px] text-label-2 line-clamp-2 sm:line-clamp-1 chiffres">
           {metriques.join(" · ") || "—"}
         </span>
         {aNoter && (noteRpe ? (

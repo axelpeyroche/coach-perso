@@ -13,6 +13,7 @@ import {
   choisirMontre, diagnostiquerIntervals,
 } from "../api";
 import { useAuth } from "../AuthContext";
+import { appuie, pluriel } from "../carnet";
 import { IAS, promptAnalyse } from "../ia";
 
 function useCopie() {
@@ -132,7 +133,7 @@ function GuideIntervals({ montre }) {
       </p>
       <Etape n={n++} titre="Crée ton compte Intervals.icu (gratuit)">
         <p>Va sur <a className={lienExt} href="https://intervals.icu" target="_blank" rel="noreferrer">intervals.icu ↗</a>,
-          touche <em>Sign up</em> et inscris-toi par e-mail ou avec Google. Indique ton sport principal, ta FC max et ton poids
+          {appuie} <em>Sign up</em> et inscris-toi par e-mail ou avec Google. Indique ton sport principal, ta FC max et ton poids
           quand il te les demande (modifiables ensuite dans <em>Settings</em>).</p>
       </Etape>
       {montre === "apple" && (
@@ -275,8 +276,8 @@ function BlocFichier() {
         {res && (res.ok ? (
           <p className="text-[13px] text-ios-green">
             {res.source === "mesures"
-              ? `✓ ${res.lignes} mesure(s) de forme lue(s) : ${res.cree} ajoutée(s), ${res.maj} mise(s) à jour, ${res.ignore} ignorée(s)`
-              : `✓ ${res.lignes} ligne(s) lue(s) (${res.source}) : ${res.cree} ajoutée(s), ${res.maj + res.fusion} mise(s) à jour, ${res.inchange} inchangée(s)`}
+              ? `✓ ${pluriel(res.lignes, "mesure de forme lue", "mesures de forme lues")} : ${pluriel(res.cree, "ajoutée")}, ${pluriel(res.maj, "mise à jour", "mises à jour")}, ${pluriel(res.ignore, "ignorée")}`
+              : `✓ ${pluriel(res.lignes, "ligne lue", "lignes lues")} (${res.source}) : ${pluriel(res.cree, "ajoutée")}, ${pluriel(res.maj + res.fusion, "mise à jour", "mises à jour")}, ${pluriel(res.inchange, "inchangée")}`}
           </p>
         ) : <p className="text-[13px] text-ios-red">{String(res.msg)}</p>)}
       </div>
@@ -297,7 +298,7 @@ function BlocNuitsImportees() {
   if (!data?.nuits) return null;
   const jour = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
   return (
-    <Bloc icone="🌙" couleur="#5856D626" titre="Nuits importées de Santé" sousTitre={`${data.nuits} nuit(s) du ${jour(data.du)} au ${jour(data.au)}`}>
+    <Bloc icone="🌙" couleur="#5856D626" titre="Nuits importées de Santé" sousTitre={`${pluriel(data.nuits, "nuit")} du ${jour(data.du)} au ${jour(data.au)}`}>
       <p className="text-[13px] text-label-2">Ces nuits viennent de l'export Santé, qui n'est plus utilisé : leur durée et leur score
         remplacent encore ceux d'Intervals.icu. Efface-les pour que tout le sommeil vienne d'Intervals.icu.</p>
       <button className="btn-gris w-full text-ios-red" disabled={eff.isPending} onClick={() => setConfirme(true)}>
@@ -397,8 +398,8 @@ function BlocTraces() {
               <div className="h-full bg-ios-green transition-all" style={{ width: `${(100 * etat.fait) / etat.total}%` }} />
             </div>
             <p className="text-[13px] text-label-2 chiffres">
-              {etat.fini ? "✓ " : ""}{etat.fait} / {etat.total} fichier(s) · {etat.cree} nouveau(x) tracé(s),
-              {" "}{etat.maj} mis à jour · {etat.rattache} rattaché(s) à une séance
+              {etat.fini ? "✓ " : ""}{etat.fait} / {pluriel(etat.total, "fichier")} · {pluriel(etat.cree, "nouveau tracé", "nouveaux tracés")},
+              {" "}{etat.maj} mis à jour · {pluriel(etat.rattache, "rattaché")} à une séance
             </p>
           </div>
         )}
@@ -485,7 +486,7 @@ function BlocIntervals() {
             </button>
             {historique.data && (
               <p className="text-[13px] text-label-2 chiffres">
-                ✓ {historique.data.mesures} mesure(s) ajoutée(s)
+                ✓ {pluriel(historique.data.mesures, "mesure ajoutée", "mesures ajoutées")}
                 {historique.data.du ? ` · données depuis le ${new Date(historique.data.du).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : ""}
                 {historique.data.par_type?.pas ? ` · ${historique.data.par_type.pas} jours de pas` : ""}.
               </p>
@@ -539,8 +540,8 @@ function BlocIntervals() {
         </div>
       )}
       {res && !res.erreur && !res.ignore && (
-        <p className="text-[13px] text-label-2 chiffres">✓ {res.nouvelles} nouvelle(s) séance(s), {res.completees} complétée(s),
-          {" "}{res.traces} tracé(s) ajouté(s).</p>
+        <p className="text-[13px] text-label-2 chiffres">✓ {pluriel(res.nouvelles, "nouvelle séance", "nouvelles séances")}, {pluriel(res.completees, "complétée")},
+          {" "}{pluriel(res.traces, "tracé ajouté", "tracés ajoutés")}.</p>
       )}
       {res?.forme_recue && !res.erreur && (
         <p className="text-[13px] text-label-2 chiffres">
@@ -705,7 +706,7 @@ function BlocPlanIA() {
   return (
     <Bloc id="plan" icone="🗓️" couleur="#007AFF26" titre="Plan avec ton IA" sousTitre="Tes séances prévues, préparées par l'IA de ton choix">
       <p className="text-[13px] text-label-2">
-        Dans l'onglet <strong>Plan</strong>, touche <strong>Plan IA</strong> : copie la consigne et ton carnet, colle-les dans
+        Dans l'onglet <strong>Plan</strong>, {appuie} <strong>Plan IA</strong> : copie la consigne et ton carnet, colle-les dans
         ChatGPT, Gemini, Claude ou une autre IA, puis recolle sa réponse. Les séances s'ajoutent à la semaine choisie
         et, une fois réalisées, ton activité prend leur nom.
       </p>

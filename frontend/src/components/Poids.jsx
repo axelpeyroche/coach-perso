@@ -162,6 +162,8 @@ export default function PoidsAnalyse() {
   const i = imc(dernier.poids, taille);
   // Plage de poids d'un IMC « normal » pour cette taille
   const normal = taille ? [18.5 * (taille / 100) ** 2, 25 * (taille / 100) ** 2] : null;
+  // Bande utile seulement si l'une de ses limites passe dans le graphique : sinon elle en couvre tout le fond
+  const bande = normal && (normal[0] > bas || normal[1] < haut) && normal[0] < haut && normal[1] > bas;
   const fmtX = (v) => fmtDate(new Date(v).toISOString().slice(0, 10), x1 - x0 > 200 * JOUR ? { month: "short", year: "2-digit" } : x1 - x0 > 120 * JOUR ? { month: "long" } : { day: "numeric", month: "short" });
 
   return (
@@ -232,7 +234,7 @@ export default function PoidsAnalyse() {
                 </linearGradient>
               </defs>
               <CartesianGrid {...grille} />
-              {normal && (
+              {bande && (
                 <ReferenceArea y1={Math.max(normal[0], bas)} y2={Math.min(normal[1], haut)} fill={VERT} fillOpacity={0.07}
                   ifOverflow="hidden" />
               )}
@@ -250,7 +252,7 @@ export default function PoidsAnalyse() {
           <Legende items={[
             { label: "Pesées", couleur: `${VIOLET}88` },
             { label: "Tendance lissée", couleur: VIOLET },
-            ...(normal ? [{ label: `IMC normal (${nombre(normal[0], 0)}–${nombre(normal[1], 0)} kg)`, couleur: `${VERT}66` }] : []),
+            ...(bande ? [{ label: `IMC normal (${nombre(normal[0], 0)}–${nombre(normal[1], 0)} kg)`, couleur: `${VERT}66` }] : []),
           ]} />
         </Card>
       </div>

@@ -234,3 +234,15 @@ def test_denivele_trace_barometrique_inchange():
     pts = _trace_relief(0.0)
     assert cs.denivele_trace(pts) == cs.denivele_positif([p[2] for p in pts])
     assert cs.denivele_trace([[45, 5, None], [45.001, 5, None]]) is None
+
+
+@pytest.mark.parametrize("sport, titre, minutes, course, attendu", [
+    ("velo", None, 12, False, True),          # court déplacement sans titre
+    ("velo", "Sortie du dimanche", 12, False, False),
+    ("velo", None, 90, False, False),
+    ("course", None, 12, False, False),       # jamais la course à pied
+    ("marche", None, 12, True, False),        # ni une compétition
+])
+def test_trajet_utilitaire(sport, titre, minutes, course, attendu):
+    a = SimpleNamespace(sport=sport, titre=titre, duree_sec=minutes * 60, est_competition=course)
+    assert cs.est_trajet(a) is attendu

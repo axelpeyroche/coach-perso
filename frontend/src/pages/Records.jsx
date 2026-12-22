@@ -10,18 +10,21 @@ import { axeX, axeY, grille, InfoBulle, GRIS } from "../components/graphiques";
 import { getRecords, getSegment, getSegments, renommerSegment, supprimerSegment } from "../api";
 import ConfirmDialog from "../components/ConfirmDialog";
 import Feuille from "../components/Feuille";
-import { SPORTS, fmtDate, nombre } from "../carnet";
+import { SPORTS, fmtDate, nombre, fmtDuree } from "../carnet";
 
 const ORANGE = "rgb(var(--orange))";
 const VIOLET = "rgb(var(--purple))";
 
-const court = (iso) => fmtDate(iso, { day: "numeric", month: "short" });
+// L'année n'est écrite que si ce n'est pas l'année en cours
+const court = (iso) => fmtDate(iso, { day: "numeric", month: "short", ...(+iso.slice(0, 4) !== new Date().getFullYear() && { year: "numeric" }) });
 const hms = (s) => {
   if (s == null) return "—";
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.round(s % 60);
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`;
 };
-const serie = (s) => (s ? `${Math.round(s.reps)} rép.${s.kg ? ` @ ${nombre(s.kg, 1)} kg` : ""}` : "—");
+const serie = (s) => (s ? `${s.reps ? `${Math.round(s.reps)} rép.` : hms(s.tenue_s)}${s.kg ? ` à ${nombre(s.kg, 1)} kg` : ""}` : "—");
+const jourMs = (iso) => new Date(`${iso.slice(0, 10)}T12:00`).getTime();
+const moisAn = (ms) => new Date(ms).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" });
 
 // Gain entre le premier et le dernier record de la liste (en secondes)
 function gain(liste) {
@@ -43,7 +46,7 @@ function Course({ c }) {
   }
   const hist = c.historique[dist] ?? [];
   const g = gain(hist);
-  const donnees = hist.map((h) => ({ date: court(h.date), temps: h.temps_sec }));
+  const donnees = hist.map((h) => ({ t: jourMs(h.date), temps: h.temps_sec }));
 
   return (
     <>
@@ -73,7 +76,7 @@ function Course({ c }) {
               <p className="text-[13px] font-semibold" style={{ color: ORANGE }}>Progression · {dist}</p>
               <p className="text-[13px] text-label-2">
                 {hist.length} record{hist.length > 1 ? "s" : ""} successif{hist.length > 1 ? "s" : ""}
-                {g > 0 ? ` · ${hms(g)} gagnées` : ""}
+                {g > 0 ? ` · ${fmtDuree(g)} de moins depuis le premier` : ""}
               </p>
             </div>
           </div>
@@ -82,9 +85,9 @@ function Course({ c }) {
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={donnees} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
                   <CartesianGrid {...grille} />
-                  <XAxis dataKey="date" {...axeX} />
+                  <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} {...axeX} tickFormatter={moisAn} minTickGap={40} />
                   <YAxis {...axeY} reversed domain={["dataMin - 10", "dataMax + 10"]} tickFormatter={hms} width={48} />
-                  <Tooltip content={<InfoBulle format={hms} />} />
+                  <Tooltip content={(p) => <InfoBulle {...p} label={p.label != null ? fmtDate(new Date(p.label).toISOString().slice(0, 10)) : null} format={hms} />} />
                   <Line type="stepAfter" dataKey="temps" name="Record" stroke={ORANGE} strokeWidth={2.5}
                     dot={{ r: 3, fill: ORANGE }} isAnimationActive={false} />
                 </LineChart>
@@ -94,7 +97,7 @@ function Course({ c }) {
           <div className="mt-2 divide-y-[0.5px] divide-separateur">
             {[...hist].reverse().map((h, i) => (
               <div key={`${h.activite_id}-${i}`} className="flex items-center gap-3 py-2">
-                <span className="w-16 shrink-0 text-[13px] text-label-2">{court(h.date)}</span>
+                <span className="w-[5.5rem] shrink-0 text-[13px] text-label-2 chiffres">{court(h.date)}</span>
                 <span className="flex-1 min-w-0 text-[15px] truncate">{h.titre || "Sortie"}</span>
                 <span className="text-[13px] text-label-2 chiffres">{h.allure_str}</span>
                 <span className={clsx("w-16 text-right font-semibold chiffres", i === 0 && "text-[#FF9500]")}>{hms(h.temps_sec)}</span>
@@ -133,7 +136,7 @@ function Muscu({ m }) {
       {m.exercices.length === 0 ? (
         <Card>
           <p className="text-[15px] text-label-2">
-            Aucun exercice reconnu dans tes notes de muscu. Note tes séries comme ceci pour suivre tes records :
+            Aucun exercice reconnu dans tes séances guidées ni dans tes notes de muscu. Note tes séries comme ceci pour suivre tes records :
           </p>
           <p className="mt-2 text-[15px] font-semibold">« Dips 4x8 », « Curl 3x10 @ 10 kg », « 9 tractions »</p>
         </Card>
@@ -162,7 +165,7 @@ function Muscu({ m }) {
                     <p className="font-semibold chiffres">
                       {!b ? <span className="text-label-3">—</span>
                         : vue === "serie" ? serie(b)
-                        : vue === "volume" ? `${b.series} × ${b.reps}${b.kg ? ` @ ${nombre(b.kg, 1)} kg` : ""}`
+                        : vue === "volume" ? `${b.series} × ${b.reps ? Math.round(b.reps) : hms(b.tenue_s)}${b.kg ? ` à ${nombre(b.kg, 1)} kg` : ""}`
                         : `${nombre(b.kg, 1)} kg`}
                     </p>
                     <p className="text-[12px] text-label-2">{b ? court(b.date) : vue === "rm" ? "sans charge" : ""}</p>
@@ -174,8 +177,8 @@ function Muscu({ m }) {
         </Card>
       )}
       <p className="px-1 text-[12px] text-label-2">
-        Lu dans les notes de tes séances ({m.nb_notees} / {m.nb_seances} séances notées). Format reconnu : « Dips 4x8 »,
-        « Curl 3x10 @ 10 kg », « 9 tractions ».
+        Lu dans les séances guidées et, les autres jours, dans tes notes ({m.nb_notees} séances sur {m.nb_seances} ont des séries lisibles).
+        Dans une note, écris par exemple « Dips 4x8 », « Curl 3x10 @ 10 kg » ou « 9 tractions ».
       </p>
     </>
   );

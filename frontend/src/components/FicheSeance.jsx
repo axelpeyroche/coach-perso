@@ -236,7 +236,10 @@ export function PrevuRealise({ id }) {
         </div>
       </div>
       {p.prevue?.description && (
-        <p className="text-[13px] text-label-2 whitespace-pre-line line-clamp-4">{p.prevue.description}</p>
+        <details className="text-[13px] text-label-2">
+          <summary className="cursor-pointer text-brand font-medium">Consigne du plan</summary>
+          <p className="whitespace-pre-line mt-1.5">{p.prevue.description}</p>
+        </details>
       )}
     </section>
   );

@@ -540,15 +540,15 @@ export function CompositionCorporelle() {
   }
   if (d.taille_hanches != null) tuiles.push(<Tuile key="th" label="Taille ÷ hanches" value={nombre(d.taille_hanches, 2)} />);
 
-  const tracables = suivis.filter((t) => (compo.series[t.type] ?? []).length >= 2);
+  const tracables = suivis.filter((t) => (compo.series[t.type] ?? []).length >= 4);
   const type = tracables.find((t) => t.type === choix) ?? tracables[0];
   const serie = type ? compo.series[type.type].map((p) => ({ ...p, label: fmtDate(p.jour, { day: "numeric", month: "short", year: "2-digit" }) })) : [];
   // Gras et muscle : la lecture qui compte quand le poids bouge
   let lecture = null;
   if (d.masse_maigre_ecart != null && d.masse_grasse_ecart != null) {
     const g = d.masse_grasse_ecart, m = d.masse_maigre_ecart;
-    if (g <= -0.3 && m >= -0.3) lecture = ["bien", `Tu as perdu ${nombre(-g, 1)} kg de graisse en gardant ton muscle : c'est la bonne direction.`];
-    else if (m <= -0.5 && g > m) lecture = ["alerte", `Tu as perdu ${nombre(-m, 1)} kg de masse maigre : mange assez de protéines et garde la musculation pour ne pas perdre de muscle.`];
+    if (g <= -0.3 && m >= -0.3) lecture = ["bien", `Tu as perdu ${nombre(-g, 1)} kg de graisse, masse maigre conservée.`];
+    else if (m <= -0.5 && g > m) lecture = ["alerte", `Tu as perdu ${nombre(-m, 1)} kg de masse maigre, plus que de graisse.`];
     else if (g >= 0.5) lecture = [undefined, `La graisse a pris ${nombre(g, 1)} kg sur la période.`];
     else lecture = [undefined, "Composition stable sur la période."];
   }

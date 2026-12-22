@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { getActivites, getComparables, getFlux } from "../api";
-import { fmtDate, fmtDuree, nombre, sportInfo, fmtDistance } from "../carnet";
+import { fmtDate, fmtDuree, nombre, sportInfo, fmtDistance, APPUIE } from "../carnet";
 import Feuille from "./Feuille";
 import Aide from "./Aide";
 import { mmss } from "./FicheExtras";
@@ -116,7 +116,7 @@ function chiffres(a, b, pied) {
       : ["Vitesse", va ? `${nombre(va, 1)} km/h` : null, vb ? `${nombre(vb, 1)} km/h` : null, ecart(va, vb, (d) => nombre(d, 1), "plus")],
     ["FC moyenne", a.fc_moyenne_bpm && `${a.fc_moyenne_bpm} bpm`, b.fc_moyenne_bpm && `${b.fc_moyenne_bpm} bpm`,
       ecart(a.fc_moyenne_bpm, b.fc_moyenne_bpm, (d) => `${Math.round(d)}`, "moins")],
-    ["Dénivelé +", a.dplus_m != null ? `${a.dplus_m} m` : null, b.dplus_m != null ? `${b.dplus_m} m` : null, ecart(a.dplus_m, b.dplus_m, (d) => `${Math.round(d)} m`)],
+    ["Dénivelé +", a.dplus_m != null ? `${nombre(a.dplus_m, 0)} m` : null, b.dplus_m != null ? `${nombre(b.dplus_m, 0)} m` : null, ecart(a.dplus_m, b.dplus_m, (d) => `${Math.round(d)} m`)],
     ["Effort", a.rpe != null ? `${a.rpe}/10` : null, b.rpe != null ? `${b.rpe}/10` : null, ecart(a.rpe, b.rpe, (d) => nombre(d, 1))],
   ].filter((l) => l[1] || l[2]);
 }
@@ -133,7 +133,7 @@ function verdict(a, b, pied) {
   // Deux profils très différents (plus de 10 m de dénivelé par km d'écart) ne se comparent pas à l'allure
   const pente = (x) => (x.dplus_m != null && x.distance_km ? x.dplus_m / x.distance_km : null);
   const relief = pente(a) != null && pente(b) != null && Math.abs(pente(a) - pente(b)) > 10;
-  const signe = relief ? ` Les profils diffèrent (${a.dplus_m} m de dénivelé contre ${b.dplus_m} m) : l'écart d'allure vient d'abord du terrain.`
+  const signe = relief ? ` Les profils diffèrent (${nombre(a.dplus_m, 0)} m de dénivelé contre ${nombre(b.dplus_m, 0)} m) : l'écart d'allure vient d'abord du terrain.`
     : d <= -3 && fc <= 1 ? " C'est un progrès net si le terrain et la météo se valent."
       : d >= 3 && fc >= -1 ? " Plus coûteuse : fatigue, chaleur ou terrain ?" : "";
   return `Cette séance : ${allure} que l'autre, ${coeur}.${signe}`;
@@ -293,7 +293,7 @@ function Vue({ a, b, fluxA, onChanger }) {
       </div>
       {sup && (
         <p className="px-1 -mt-2 text-[13px] text-label-2 chiffres h-4">
-          {p ? (axeEff === "d" ? `${nombre(p.x, 2)} km` : chrono(p.x)) : "Touche une courbe pour lire les deux valeurs"}
+          {p ? (axeEff === "d" ? `${nombre(p.x, 2)} km` : chrono(p.x)) : `${APPUIE} une courbe pour lire les deux valeurs`}
         </p>
       )}
       {isLoading ? <div className="card h-[190px] animate-pulse" />

@@ -10,7 +10,7 @@ import Card from "./Card";
 import { Chevron, Segmente } from "./ui";
 import { axeX, axeY, grille, curseur, InfoBulle, Legende, GRIS } from "./graphiques";
 import { Entete, Tuile, Vide, Message, VIOLET, INDIGO, VERT, ORANGE, ROUGE, CYAN, BLEU } from "./Capacites";
-import { fmtAllureSec, fmtDate, nombre } from "../carnet";
+import { fmtAllureSec, fmtDate, nombre, appuie } from "../carnet";
 
 const court = (iso) => fmtDate(iso, { day: "numeric", month: "short" });
 const moisAn = (iso) => fmtDate(iso, { month: "short", year: "2-digit" });
@@ -104,13 +104,13 @@ export function CourbeAllure({ c, className }) {
         { label: "Cette saison (12 mois)", couleur: BLEU }, ...(c.a_precedente ? [{ label: "Saison précédente", couleur: CYAN }] : []),
         { label: "Record", couleur: GRIS }, ...(c.modele ? [{ label: "Modèle allure critique", couleur: ORANGE }] : []),
       ]} />
-      <p className="text-[11px] text-label-2 mt-1">Axe vertical en km/h ; touche la courbe pour lire l'allure.</p>
+      <p className="text-[11px] text-label-2 mt-1">Axe vertical en km/h ; {appuie} la courbe pour lire l'allure.</p>
       {absentes.length > 0 && (
         <div className="mt-3">
           <Message ton="alerte">
             <span className="inline-block w-2.5 h-2.5 rounded-full border-2 border-ios-orange align-[-1px] mr-1.5" />
-            Pas testées récemment : <strong className="font-semibold">{absentes.join(", ")}</strong>. Sur ces durées, la courbe repose sur des efforts
-            de plus de 3 mois ou en dessous de ton niveau : un effort franc les remettrait à jour.
+            {absentes.length > 1 ? `${absentes.length} durées sur ${c.points.length} n'ont` : "Une durée n'a"} pas été testée{absentes.length > 1 ? "s" : ""} depuis
+            3 mois (cercles orange) : la courbe y est moins sûre.
           </Message>
         </div>
       )}

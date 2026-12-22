@@ -26,7 +26,7 @@ import {
   getPlan, getActivites, creerPrevue, modifierPrevue, supprimerPrevue, getActivitesProches, getSeancesTypes,
   getModeles, creerModele, supprimerModele, envoyerMontre, retirerMontre, getIntervals,
 } from "../api";
-import { SPORTS, sportInfo, fmtDuree, fmtDate, nombre, inputCls, fmtDistance } from "../carnet";
+import { SPORTS, sportInfo, fmtDuree, fmtDate, nombre, inputCls, fmtDistance, appuie, pluriel } from "../carnet";
 
 // ── Dates (jours locaux au format AAAA-MM-JJ) ──────────────────────────────
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -47,7 +47,7 @@ export function Pastilles({ s }) {
   const items = [
     s.duree_min != null && fmtDuree(s.duree_min * 60),
     s.distance_km != null && `${fmtDistance(s.distance_km)}`,
-    s.dplus_m ? `${s.dplus_m} m D+` : null,
+    s.dplus_m ? `${nombre(s.dplus_m, 0)} m D+` : null,
     s.rpe_cible != null && `RPE ${nombre(s.rpe_cible)}`,
   ].filter(Boolean);
   if (!items.length) return null;
@@ -182,7 +182,7 @@ function DetailSeance({ s, onClose, onOuvrirActivite }) {
   const mesures = [
     ["Durée", s.duree_min != null ? fmtDuree(s.duree_min * 60) : null],
     ["Distance", s.distance_km != null ? `${fmtDistance(s.distance_km)}` : null],
-    ["Dénivelé", s.dplus_m ? `${s.dplus_m} m` : null],
+    ["Dénivelé", s.dplus_m ? `${nombre(s.dplus_m, 0)} m` : null],
     ["RPE cible", s.rpe_cible != null ? nombre(s.rpe_cible) : null],
   ].filter(([, v]) => v);
 
@@ -362,6 +362,7 @@ function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
   const [detail, setDetail] = useState(ouverte);
   const [choix, setChoix] = useState(false);
   const [confirmSuppr, setConfirmSuppr] = useState(false);
+  const [menu, setMenu] = useState(false);
   const serie = (s.id_externe ?? "").startsWith("rec-");
   const info = sportInfo(s.sport);
   const sautee = s.statut === "sautee";
@@ -397,6 +398,12 @@ function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
                   className="w-[13px] h-[13px]" role="img" aria-label="Commentée"><path d="M4 5h16v11H9l-5 4V5z" /></svg>
               )}
             </span>
+            {s.activite && (
+              <span className="block text-[13px] font-medium text-ios-green chiffres">
+                ✓ Réalisé : {[s.activite.duree_str, s.activite.distance_km > 0 && fmtDistance(s.activite.distance_km, 1),
+                  s.activite.dplus_m > 0 && `${nombre(s.activite.dplus_m, 0)} m D+`].filter(Boolean).join(" · ")}
+              </span>
+            )}
             {(formats.length > 0 || exercices.length > 0) && (
               <span className="mt-1.5 flex flex-wrap gap-1">
                 {formats.map((f) => <span key={f} className={`${pastille} !font-semibold bg-ios-indigo/15 text-ios-indigo`}>{f}</span>)}
@@ -421,7 +428,9 @@ function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
             <button className={`btn-gris ${action}`} disabled={maj.isPending} onClick={() => maj.mutate({ statut: "sautee" })}>Sautée</button>
           )}
           <button className={`btn-gris ${action}`} disabled={sautee} onClick={() => setChoix(!choix)}>{s.activite ? "Changer" : "Relier"}</button>
-          <button className={`btn-danger ${action}`} onClick={() => setConfirmSuppr(true)}>Supprimer</button>
+          {menu && <button className={`btn-danger ${action}`} onClick={() => { setMenu(false); setConfirmSuppr(true); }}>Supprimer</button>}
+          <button className={`btn-gris ${action}`} aria-expanded={menu} aria-label={menu ? "Fermer les autres actions" : "Autres actions"}
+            onClick={() => setMenu(!menu)}>{menu ? "✕" : "⋯"}</button>
         </div>
       </div>
 
@@ -453,7 +462,7 @@ function LigneFaite({ a, onClick }) {
   const metriques = [
     a.duree_str,
     a.distance_km != null && `${fmtDistance(a.distance_km, 2)}`,
-    a.dplus_m ? `${a.dplus_m} m D+` : null,
+    a.dplus_m ? `${nombre(a.dplus_m, 0)} m D+` : null,
     a.rpe ? `RPE ${a.rpe}${a.rpe_estime ? " estimé" : ""}` : null,
   ].filter(Boolean);
   return (
@@ -542,7 +551,7 @@ function MesModeles({ onChoisir, onClose }) {
     <Feuille titre="Mes modèles" onClose={onClose}>
       {isLoading ? <Squelettes n={3} /> : !data?.length ? (
         <p className="text-[15px] text-label-2 text-center py-6">
-          Aucun modèle pour l’instant. Prépare une séance puis touche « Enregistrer comme modèle ».
+          Aucun modèle pour l’instant. Prépare une séance puis {appuie} « Enregistrer comme modèle ».
         </p>
       ) : (
         <div className="card py-0.5">
@@ -939,8 +948,16 @@ export default function Plan() {
   const aOuvrir = (aFaire.find((s) => s.jour === iso(new Date())) ?? aFaire[0])?.id;
   const faites = [
     ...realisees.map((s) => ({ cle: `p${s.id}`, debut: s.activite?.debut ?? "", prevue: s })),
-    ...horsPlan.map((a) => ({ cle: `a${a.id}`, debut: a.debut ?? "", activite: a })),
+    ...horsPlan.filter((a) => !a.trajet).map((a) => ({ cle: `a${a.id}`, debut: a.debut ?? "", activite: a })),
   ].sort((x, y) => x.debut.localeCompare(y.debut));
+
+  // Vélotaf et marches du quotidien : comptés dans les totaux, listés à part
+  const trajets = horsPlan.filter((a) => a.trajet);
+  const kmPrevus = comptees.reduce((t, s) => t + (s.distance_km ?? 0), 0);
+  const dplusPrevu = comptees.reduce((t, s) => t + (s.dplus_m ?? 0), 0);
+  const volume = (km, dplus) => [km > 0 && fmtDistance(km, 1), dplus > 0 && `${nombre(dplus, 0)} m D+`].filter(Boolean).join(" · ");
+  const kmFaits = activites.reduce((t, a) => t + (sportInfo(a.sport).distance ? a.distance_km ?? 0 : 0), 0);
+  const dplusFait = activites.reduce((t, a) => t + (a.dplus_m ?? 0), 0);
 
   const groupe = (titre, contenu) => (
     <section className="space-y-1.5">
@@ -973,6 +990,12 @@ export default function Plan() {
             <p className="font-rounded text-[22px] font-bold tracking-[-0.02em] chiffres">{v}</p>
           </div>
         ))}
+        {(kmFaits > 0 || dplusFait > 0) && (
+          <p className="col-span-3 mt-2 pt-2 px-3 text-center text-[13px] text-label-2 chiffres !border-l-0 border-t-[0.5px] border-separateur">
+            {volume(kmPrevus, dplusPrevu) && <span className="block">Prévu : {volume(kmPrevus, dplusPrevu)}</span>}
+            Réalisé : {volume(kmFaits, dplusFait)}{trajets.length > 0 ? ` (dont ${pluriel(trajets.length, "trajet")})` : ""}
+          </p>
+        )}
       </div>
 
       {!isLoading && <BilanSports seances={seances} activites={activites} courante={courante} />}
@@ -987,6 +1010,16 @@ export default function Plan() {
           {faites.length > 0 && groupe(`Faites · ${faites.length}`, faites.map((f) => (f.prevue
             ? <CarteSeance key={f.cle} s={f.prevue} onOuvrirActivite={setModalActivite} ouverte={f.prevue.id === aDetailler} />
             : <LigneFaite key={f.cle} a={f.activite} onClick={() => setModalActivite(f.activite)} />)))}
+          {trajets.length > 0 && (
+            <details className="card group">
+              <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-[15px]">
+                <span><span className="font-semibold">{pluriel(trajets.length, "trajet")}</span>
+                  <span className="text-label-2 chiffres"> · {fmtDuree(trajets.reduce((t, a) => t + (a.duree_sec ?? 0), 0))} · {fmtDistance(trajets.reduce((t, a) => t + (a.distance_km ?? 0), 0), 1)}</span></span>
+                <span aria-hidden className="text-label-3 transition-transform group-open:rotate-90">›</span>
+              </summary>
+              <div className="mt-2 -mx-4">{trajets.map((a) => <LigneFaite key={a.id} a={a} onClick={() => setModalActivite(a)} />)}</div>
+            </details>
+          )}
           {sautees.length > 0 && groupe(`Sautées · ${sautees.length}`,
             sautees.map((s) => <CarteSeance key={s.id} s={s} onOuvrirActivite={setModalActivite} ouverte={s.id === aDetailler} />))}
         </div>

@@ -177,7 +177,7 @@ function Recap({ stats, dmoins, temps, dernier, vide }) {
           <BarreSurfaces repartition={stats?.repartition} />
           {dernier && (
             <p className="inline-flex items-center gap-1.5 rounded-full bg-remplissage px-2.5 py-1 text-[12px] font-semibold chiffres">
-              Dernier tronçon : +{km(dernier.distance_km)} km · +{dernier.dplus_m} m
+              Dernier tronçon : +{km(dernier.distance_km)} km · +{nombre(dernier.dplus_m, 0)} m
             </p>
           )}
         </>
@@ -447,7 +447,7 @@ export default function CreerParcours() {
                     <span className="block text-[14px] truncate">{s.titre || "Sortie"}</span>
                     <span className="block text-[12px] text-label-2 chiffres">
                       {new Date(s.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}
-                      {s.distance_km != null && ` · ${km(s.distance_km)} km`}{s.dplus_m != null && ` · ${s.dplus_m} m D+`}
+                      {s.distance_km != null && ` · ${km(s.distance_km)} km`}{s.dplus_m != null && ` · ${nombre(s.dplus_m, 0)} m D+`}
                     </span>
                   </span>
                   {chargement === s.id && <span className="w-4 h-4 rounded-full border-2 border-label-3 border-t-brand animate-spin" aria-hidden />}

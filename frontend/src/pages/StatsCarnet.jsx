@@ -13,7 +13,7 @@ import Jalons from "../components/Jalons";
 import { Section, Segmente, Squelettes } from "../components/ui";
 import { axeX, axeY, grille, curseur, InfoBulle, Legende, zoom } from "../components/graphiques";
 import api, { getStatsCarnet } from "../api";
-import { SPORTS, sportInfo, fmtAllureSec, fmtDate, nombre, fmtDistance } from "../carnet";
+import { SPORTS, sportInfo, fmtAllureSec, fmtDate, nombre, fmtDistance, pluriel, fmtDuree } from "../carnet";
 
 const BLEU = "rgb(var(--blue))";
 const ORANGE = "rgb(var(--orange))";
@@ -21,10 +21,17 @@ const VERT = "rgb(var(--green))";
 const CYAN = "rgb(var(--cyan))";
 
 const ZONES = {
-  "sous-charge": { label: "Sous-charge", color: "blue", txt: "Charge de la semaine bien en dessous de ta moyenne : tu peux relancer." },
+  "sous-charge": { label: "Sous-charge", color: "blue", txt: "Charge de la semaine bien en dessous de ta moyenne des 4 semaines." },
   optimale: { label: "Zone optimale", color: "green", txt: "Charge cohérente avec ce que tu encaisses habituellement." },
-  vigilance: { label: "Vigilance", color: "orange", txt: "Hausse marquée de la charge : surveille la fatigue." },
-  risque: { label: "Risque", color: "red", txt: "Pic de charge brutal (> 1,5× ta moyenne) : risque de blessure accru." },
+  vigilance: { label: "Vigilance", color: "orange", txt: "Hausse marquée de la charge par rapport à ta moyenne des 4 semaines." },
+  risque: { label: "Risque", color: "red", txt: "Charge de la semaine à plus de 1,5 fois ta moyenne des 4 semaines." },
+};
+
+// Bornes de l'axe : du 3e au 97e centile, pour qu'une sortie marchée n'écrase pas toute la courbe
+const bornesAllure = (pts) => {
+  const v = pts.map((p) => p.allure_sec_km).sort((a, b) => a - b);
+  const c = (q) => v[Math.round((v.length - 1) * q)];
+  return [Math.floor((c(0.03) - 10) / 15) * 15, Math.ceil((c(0.97) + 10) / 15) * 15];
 };
 
 // Carte de graphique façon app Santé : libellé coloré, sous-titre gris
@@ -85,6 +92,11 @@ function Heatmap({ calendrier }) {
         <div key={c.iso} title={`${fmtDate(c.iso)} : ${c.v} min`}
           className={clsx("aspect-square rounded-[2px]", NIVEAUX[niveau(c.v)])} />
       ))}
+      <div className="col-span-full mt-1.5 flex items-center justify-between gap-3 text-[11px] text-label-2">
+        <span>Du {fmtDate(jours[0].iso)} à aujourd’hui</span>
+        <span className="flex items-center gap-1">Repos
+          {NIVEAUX.map((n, i) => <span key={i} className={clsx("w-2.5 h-2.5 rounded-[2px]", n)} aria-hidden />)} {fmtDuree(max * 60)}</span>
+      </div>
     </div>
   );
 }
@@ -158,9 +170,9 @@ export default function StatsCarnet() {
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatTile label="Cette semaine" color="orange" value={`${nombre(t.semaine.duree_h)} h`} sub={`${t.semaine.nb} séance(s) · ${fmtDistance(t.semaine.distance_km)}`} />
-            <StatTile label="Ce mois-ci" color="blue" value={`${nombre(t.mois.duree_h)} h`} sub={`${t.mois.nb} séance(s) · ${fmtDistance(t.mois.distance_km)}`} />
-            <StatTile label={`Année ${new Date().getFullYear()}`} color="green" value={`${fmtDistance(t.annee.distance_km, 0)}`} sub={`${t.annee.nb} séances · ${nombre(t.annee.duree_h, 0)} h · ${t.annee.dplus_m} m D+`} />
+            <StatTile label="Cette semaine" color="orange" value={`${nombre(t.semaine.duree_h)} h`} sub={`${pluriel(t.semaine.nb, "séance")} · ${fmtDistance(t.semaine.distance_km)}`} />
+            <StatTile label="Ce mois-ci" color="blue" value={`${nombre(t.mois.duree_h)} h`} sub={`${pluriel(t.mois.nb, "séance")} · ${fmtDistance(t.mois.distance_km)}`} />
+            <StatTile label={`Année ${new Date().getFullYear()}`} color="green" value={`${fmtDistance(t.annee.distance_km, 0)}`} sub={`${t.annee.nb} séances · ${nombre(t.annee.duree_h, 0)} h · ${nombre(t.annee.dplus_m, 0)} m D+`} />
             <StatTile label="Régularité" color="pink" value={`${s.regularite.serie_semaines} sem.`} sub={`d'affilée · ${s.regularite.jours_actifs_28j} j actifs / 28`} />
           </div>
 
@@ -243,7 +255,7 @@ export default function StatsCarnet() {
                       <CartesianGrid {...grille} />
                       <XAxis dataKey="label" {...axeX} minTickGap={28} />
                       {zoom(allures)}
-                      <YAxis {...axeY} reversed domain={["dataMin - 15", "dataMax + 15"]} width={40}
+                      <YAxis {...axeY} reversed domain={bornesAllure(allures)} allowDataOverflow width={40}
                         tickFormatter={(v) => fmtAllureSec(v).replace("/km", "")} />
                       <Tooltip cursor={{ stroke: "rgb(var(--gray))", strokeOpacity: 0.3 }} content={<InfoBulle format={(v) => fmtAllureSec(v)} />} />
                       <Line dataKey="allure_sec_km" name="Allure" stroke={ORANGE} strokeOpacity={0.3} dot={{ r: 1.5, strokeWidth: 0, fill: ORANGE, fillOpacity: 0.4 }} strokeWidth={1} />
@@ -309,7 +321,7 @@ export default function StatsCarnet() {
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-[15px]">{info.emoji} {r.label}</span>
                         <span className="text-[13px] text-label-2 chiffres">
-                          {r.nb} · {nombre(r.duree_h)} h{r.distance_km ? ` · ${fmtDistance(r.distance_km, 0)}` : ""}
+                          {r.nb} · {nombre(r.duree_h)} h{r.distance_km && SPORTS[r.sport]?.distance ? ` · ${fmtDistance(r.distance_km, 0)}` : ""}
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-remplissage overflow-hidden">
@@ -332,7 +344,7 @@ export default function StatsCarnet() {
                       <span className="flex-1 text-[15px]">{l}</span>
                       <span className="text-right">
                         <span className="block text-[15px] font-semibold chiffres">{x.nb} séances · {nombre(x.duree_h)} h</span>
-                        <span className="block text-[12px] text-label-2 chiffres">{fmtDistance(x.distance_km)} · {x.dplus_m} m D+</span>
+                        <span className="block text-[12px] text-label-2 chiffres">{fmtDistance(x.distance_km)} · {nombre(x.dplus_m, 0)} m D+</span>
                       </span>
                     </div>
                   ))}

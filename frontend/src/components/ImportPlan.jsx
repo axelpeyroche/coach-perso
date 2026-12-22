@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Feuille from "./Feuille";
 import { Interrupteur } from "./ui";
 import { getAnalyseToken, exporterCarnet, importerPlan, urlApiAbsolue } from "../api";
-import { SPORTS, sportInfo, fmtDuree, nombre, fmtDistance } from "../carnet";
+import { SPORTS, sportInfo, fmtDuree, nombre, fmtDistance, pluriel } from "../carnet";
 import { IAS, promptPlan, lirePlanColle } from "../ia";
 
 // Même logique (simplifiée) que normaliser_sport côté serveur, pour l'aperçu
@@ -78,7 +78,7 @@ export default function ImportPlan({ semaine, onClose }) {
           <p className="text-[40px]">✅</p>
           <p className="text-[17px] font-semibold">Plan importé</p>
           <p className="text-[15px] text-label-2 chiffres">
-            {bilan.cree} séance(s) ajoutée(s){bilan.maj ? `, ${bilan.maj} mise(s) à jour` : ""}{bilan.supprime ? `, ${bilan.supprime} retirée(s)` : ""}.
+            {pluriel(bilan.cree, "séance ajoutée", "séances ajoutées")}{bilan.maj ? `, ${pluriel(bilan.maj, "mise à jour", "mises à jour")}` : ""}{bilan.supprime ? `, ${pluriel(bilan.supprime, "retirée")}` : ""}.
           </p>
           <button className="btn-primaire w-full" onClick={onClose}>Voir le plan</button>
         </div>
@@ -126,7 +126,7 @@ export default function ImportPlan({ semaine, onClose }) {
 
             {lu?.seances.length > 0 && (
               <div className="space-y-2">
-                <p className="text-[13px] font-semibold text-label-2 chiffres">{lu.seances.length} séance(s) reconnue(s)</p>
+                <p className="text-[13px] font-semibold text-label-2 chiffres">{pluriel(lu.seances.length, "séance reconnue", "séances reconnues")}</p>
                 <div className="card py-0.5">
                   {lu.seances.map((s, i) => {
                     const info = sportInfo(sportApercu(s.sport));
@@ -154,7 +154,7 @@ export default function ImportPlan({ semaine, onClose }) {
                 </div>
                 {erreur && <p className="text-[13px] text-ios-red">{erreur}</p>}
                 <button className="btn-primaire w-full" disabled={envoi.isPending} onClick={() => envoi.mutate()}>
-                  {envoi.isPending ? "Import…" : `Ajouter ${lu.seances.length} séance(s) au plan`}
+                  {envoi.isPending ? "Import…" : `Ajouter ${pluriel(lu.seances.length, "séance")} au plan`}
                 </button>
               </div>
             )}

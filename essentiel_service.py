@@ -41,13 +41,13 @@ def essentiel(a: dict, limite: Optional[int] = None) -> list[dict]:
         code = f["etat"]["code"]
         if code == "surcharge":
             ajoute("forme", "alerte", "Charge trop forte",
-                   f"Ta fatigue dépasse nettement ta forme de fond (fraîcheur {round(f['tsb'])}) : allège quelques jours.", "forme", "charge")
+                   f"Ta fatigue dépasse nettement ta forme de fond (fraîcheur {round(f['tsb'])}).", "forme", "charge")
         elif code == "frais_plus":
             ajoute("forme", "attention", "Forme de fond en baisse",
                    f"Tu es très frais (fraîcheur +{round(f['tsb'])}) mais ta forme de fond recule de {abs(round(f['rampe_pct'] or 0))} % sur 7 jours. "
-                   "Normal en repos ou en affûtage, à relancer ensuite.", "forme", "charge")
+                   "C'est attendu en repos ou en affûtage.", "forme", "charge")
         elif code == "frais":
-            ajoute("forme", "bon", "Frais et prêt", f"Fraîcheur à +{round(f['tsb'])} : bon moment pour une séance clé ou une course.", "forme", "charge")
+            ajoute("forme", "bon", "Frais et prêt", f"Fraîcheur à +{round(f['tsb'])}, forme de fond stable.", "forme", "charge")
         elif code == "productif":
             ajoute("forme", "bon", "Charge productive", "Tu accumules de la fatigue utile : la forme de fond progresse.", "forme", "charge")
         if (f.get("rampe_pct") or 0) > 10:
@@ -57,14 +57,14 @@ def essentiel(a: dict, limite: Optional[int] = None) -> list[dict]:
     m = (a.get("monotonie") or {}).get("actuel")
     if m and m.get("niveau") == "uniforme":
         ajoute("monotonie", "attention", "Semaine trop uniforme",
-               f"Monotonie à {_fr(m['monotonie'])} : tes jours se ressemblent trop. Alterne vraiment jours faciles et jours durs.", "forme", "monotonie")
+               f"Monotonie à {_fr(m['monotonie'])} : la charge varie peu d'un jour à l'autre.", "forme", "monotonie")
 
     z = (a.get("zones") or {}).get("bilan_4s")
     if z and z.get("couvert_min", 0) >= 120:
         dur = z["modere_pct"] + z["haut_pct"]
         if dur > 30:
             ajoute("intensite", "attention", "Beaucoup d'intensité",
-                   f"{dur} % de ton temps au-dessus de l'endurance sur 4 semaines (repère : 20 %). Ralentis les sorties faciles.", "forme", "intensite")
+                   f"{dur} % de ton temps au-dessus de l'endurance sur 4 semaines (repère : 20 %).", "forme", "intensite")
         elif z["bas_pct"] >= 75:
             ajoute("intensite", "bon", "Répartition bien polarisée",
                    f"{z['bas_pct']} % de ton temps en endurance sur 4 semaines : la base est saine.", "forme", "intensite")
@@ -78,7 +78,7 @@ def essentiel(a: dict, limite: Optional[int] = None) -> list[dict]:
                    f"FC de repos {round(r['fc_repos']) if r['fc_repos'] else '—'} bpm (habituelle {round(r['fc_ref']) if r.get('fc_ref') else '—'}) : "
                    "fatigue, stress ou maladie.", "corps", "recuperation")
         elif r["statut"] == "orange":
-            ajoute("recup", "attention", "Récupération incomplète", "VFC ou FC de repos un peu hors de ta plage : garde l'intensité sous contrôle.", "corps", "recuperation")
+            ajoute("recup", "attention", "Récupération incomplète", "VFC ou FC de repos un peu hors de ta plage habituelle.", "corps", "recuperation")
         else:
             ajoute("recup", "bon", "Bien récupéré", "VFC et FC de repos dans ta plage habituelle.", "corps", "recuperation")
 
@@ -145,7 +145,7 @@ def essentiel(a: dict, limite: Optional[int] = None) -> list[dict]:
     b, av = d.get("bilan_4s"), d.get("bilan_4s_avant")
     if b and av and av.get("dplus", 0) >= 500 and b["dplus"] > av["dplus"] * 1.5:
         ajoute("dplus", "attention", "Dénivelé en forte hausse",
-               f"{b['dplus']:,} m de D+ sur 4 semaines contre {av['dplus']:,} m les 4 précédentes : attention aux mollets et tendons.".replace(",", " "),
+               f"{b['dplus']:,} m de D+ sur 4 semaines contre {av['dplus']:,} m les 4 précédentes.".replace(",", " "),
                "technique", "denivele")
 
     # ── Bilan ───────────────────────────────────────────────────────────────

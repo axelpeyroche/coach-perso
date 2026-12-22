@@ -297,7 +297,7 @@ export function Prediction({ p }) {
             <Selecteur className="champ w-full mt-1" value={o.itineraire_id ?? ""} disabled={lier.isPending}
               onChange={(e) => lier.mutate({ id: o.id, itineraire_id: e.target.value ? Number(e.target.value) : null })}>
               <option value="">Sans tracé</option>
-              {p.parcours.map((f) => <option key={f.id} value={f.id}>{f.nom} · {fmtDistance(f.distance_km, 1)}, {f.dplus_m} m D+</option>)}
+              {p.parcours.map((f) => <option key={f.id} value={f.id}>{f.nom} · {fmtDistance(f.distance_km, 1)}, {nombre(f.dplus_m, 0)} m D+</option>)}
             </Selecteur>
             <span className="block text-[12px] text-label-2 leading-4 mt-1.5">
               {lier.isPending ? "Calcul en cours…" : (
@@ -332,7 +332,7 @@ export function Prediction({ p }) {
                 })}
               </ul>
               <p className="text-[12px] text-label-2 chiffres leading-4">
-                {fmtDistance(o.distance_km, 1)} · {o.dplus_m} m D+{o.parcours?.dmoins_m != null && ` · ${o.parcours.dmoins_m} m D−`} · équivaut à {nombre(o.km_effort, 1)} km à plat
+                {fmtDistance(o.distance_km, 1)} · {nombre(o.dplus_m, 0)} m D+{o.parcours?.dmoins_m != null && ` · ${nombre(o.parcours.dmoins_m, 0)} m D−`} · équivaut à {nombre(o.km_effort, 1)} km à plat
               </p>
               {o.cible_lecture && (
                 <Message ton={o.cible_ecart_sec >= 0 ? "bien" : o.cible_sec < o.temps.optimiste.sec ? "alerte" : ""}>

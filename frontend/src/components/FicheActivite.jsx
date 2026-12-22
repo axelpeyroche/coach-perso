@@ -2,11 +2,12 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, ReferenceLine } from "recharts";
 import { getFlux } from "../api";
-import { sportInfo, fmtDuree, nombre } from "../carnet";
+import { sportInfo, fmtDuree, nombre, APPUIE } from "../carnet";
 import Feuille from "./Feuille";
 import CarteTrace from "./CarteTrace";
 import ModalActivite from "./ModalActivite";
 import EnteteFiche, { ancre } from "./EnteteFiche";
+import Sommaire from "./Sommaire";
 import { allureAjustee, Decoupage, enMouvement, MemeParcours, Partager, SegmentsSeance } from "./FicheExtras";
 import { BilanSeance, Intervalles, PrevuRealise, RespectPlan, useBilan } from "./FicheSeance";
 import { Portion, Repartition } from "./FicheAnalyse";
@@ -320,10 +321,12 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
 
   return (
     <>
-      <Feuille large onClose={onClose} titre={a.titre || a.sport_label || s.label}
+      <Feuille large onClose={onClose} titre={a.sport_label || s.label}
         action={<button type="button" className="btn-texte" onClick={() => setEdition(true)}>Modifier</button>}>
 
         <Voisines id={a.id} voisines={voisines} onChanger={onChanger}><EnteteFiche a={a} /></Voisines>
+
+        <Sommaire selecteur="h3.font-semibold:not(.uppercase), h2.tracking-tight" minimum={4} />
 
         <BilanSeance a={a} onChange={setA} />
 
@@ -335,7 +338,8 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
 
         {det.trace && (
           <div id={ancre(a.id, "carte")} className="scroll-mt-16">
-            <CarteTrace activiteId={a.id} position={position} onPosition={onPositionProfil} titre={a.titre || a.sport_label || s.label} sport={a.sport} />
+            <CarteTrace activiteId={a.id} position={position} onPosition={onPositionProfil} titre={a.titre || a.sport_label || s.label} sport={a.sport}
+              cardio={prepa?.lignes} />
           </div>
         )}
 
@@ -370,7 +374,7 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
             <p className="px-1 -mt-1 text-[13px] text-label-2 chiffres h-4">
               {point
                 ? `${point.d != null ? `${nombre(point.d, 2)} km · ` : ""}${chrono(point.t)}`
-                : "Touche une courbe pour lire les valeurs"}
+                : `${APPUIE} une courbe pour lire les valeurs`}
             </p>
           )}
 
@@ -393,6 +397,7 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="text-[13px] font-semibold uppercase tracking-[0.02em] truncate" style={{ color: serie.couleur }}>
                         {serie.nom}
+                        {serie.allure && <span className="ml-1.5 normal-case font-normal text-label-2">plus vite en haut</span>}
                       </h3>
                       <p className="text-[12px] text-label-2 chiffres shrink-0">
                         {point ? "" : serie.allure

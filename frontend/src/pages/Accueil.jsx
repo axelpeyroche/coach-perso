@@ -21,7 +21,7 @@ import { ProchainesSeances } from "./Plan";
 import { useAuth } from "../AuthContext";
 import { getActivites, getStatsCarnet, getAlertes } from "../api";
 import { PastilleTon } from "./Alertes";
-import { nombre, fmtDistance, fmtDate } from "../carnet";
+import { nombre, fmtDistance, fmtDate, appuie, pluriel } from "../carnet";
 import { Section, BoutonAjout, Chevron, Interrupteur } from "../components/ui";
 import { usePreferences, modifierPreferences, debutSemaine } from "../preferences";
 
@@ -58,8 +58,8 @@ const MESURE = { vfc: ["VFC", "indigo", 0], fc_repos: ["FC repos", "pink", 0], v
 function tuileIndicateur(cle, stats, mesures) {
   const t = stats.totaux;
   const sem8 = stats.semaines.slice(-8);
-  if (cle === "semaine") return { label: "Cette semaine", color: "orange", value: `${nombre(t.semaine.duree_h)} h`,
-    sub: `${t.semaine.nb} séance(s) · ${fmtDistance(t.semaine.distance_km)}`, serie: sem8.map((s) => s.duree_h) };
+  if (cle === "semaine") return { label: "Volume", color: "orange", value: `${nombre(t.semaine.duree_h)} h`,
+    sub: `${pluriel(t.semaine.nb, "séance")} · ${fmtDistance(t.semaine.distance_km)}`, serie: sem8.map((s) => s.duree_h) };
   if (cle === "28j") return { label: "28 derniers jours", color: "blue", value: `${nombre(t["28j"].duree_h)} h`,
     sub: `${t["28j"].nb} séances · ${fmtDistance(t["28j"].distance_km)}` };
   if (cle === "acwr") return { label: "Charge (ACWR)", color: ZONE_COULEUR[stats.charge.zone] ?? "blue",
@@ -67,7 +67,7 @@ function tuileIndicateur(cle, stats, mesures) {
   if (cle === "regularite") return { label: "Régularité", color: "purple", value: `${stats.regularite.serie_semaines} sem.`,
     sub: `${stats.regularite.jours_actifs_28j} jours actifs / 28` };
   if (cle === "distance") return { label: "Distance de la semaine", color: "teal", value: fmtDistance(t.semaine.distance_km),
-    sub: `${t.semaine.nb} séance(s)`, serie: sem8.some((s) => s.distance_km != null) ? sem8.map((s) => s.distance_km) : undefined };
+    sub: pluriel(t.semaine.nb, "séance"), serie: sem8.some((s) => s.distance_km != null) ? sem8.map((s) => s.distance_km) : undefined };
   if (cle === "total") return { label: "Depuis le début", color: "gray", value: `${nombre(t.total.nb, 0)} séances`,
     sub: t.total.duree_h != null ? `${nombre(t.total.duree_h, 0)} h` : undefined };
   const m = mesures?.[cle];
@@ -255,7 +255,7 @@ export default function Accueil() {
         <Section titre="8 dernières semaines" lien="/stats" libelleLien="Statistiques">
           <Card>
             <p className="text-[13px] font-semibold text-ios-orange">Durée d'entraînement</p>
-            <p className="text-[13px] text-label-2 mb-2">Heures par semaine · touche une barre pour voir ses séances</p>
+            <p className="text-[13px] text-label-2 mb-2">Heures par semaine · {appuie} une barre pour voir ses séances</p>
             <Graphique label="Durée d'entraînement par semaine sur 8 semaines"
               resume={`Moyenne ${nombre(moy)} heures par semaine, ${nombre(s8[s8.length - 1]?.duree_h ?? 0)} heures cette semaine`}>
               <ResponsiveContainer width="100%" height={160}>

@@ -342,7 +342,7 @@ export function SegmentsSeance({ activite, avecTrace }) {
                 <span className="flex-1 min-w-0">
                   <span className="block text-[15px] font-medium truncate">{s.nom}</span>
                   <span className="block text-[12px] text-label-2 chiffres">
-                    {nombre(s.distance_m / 1000, 2)} km{s.dplus_m ? ` · ${s.dplus_m} m D+` : ""} · {s.rang}<sup>{s.rang === 1 ? "er" : "e"}</sup> sur {s.nb_passages}
+                    {nombre(s.distance_m / 1000, 2)} km{s.dplus_m ? ` · ${nombre(s.dplus_m, 0)} m D+` : ""} · {s.rang}<sup>{s.rang === 1 ? "er" : "e"}</sup> sur {s.nb_passages}
                     {s.record && s.rang > 1 && ` · record ${chrono(s.record.duree_sec)}`}
                   </span>
                 </span>

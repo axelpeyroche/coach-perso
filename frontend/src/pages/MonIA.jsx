@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import Page from "../components/Page";
 import { getReglagesIa, enregistrerReglagesIa, getAnalyseToken, getClaudeToken, exporterCarnet, urlApiAbsolue } from "../api";
-import { SPORTS } from "../carnet";
+import { SPORTS, appuie } from "../carnet";
 import {
   JOURS_IA, DUREES_IA, IAS_ASSISTANT, JETON_MASQUE, nomIa, autoPossible, niveauEffectif, manques,
   lundiSuivant, consigneSemi, consigneAuto,
@@ -344,7 +344,7 @@ export default function MonIA() {
             <ol className="list-decimal pl-5 space-y-1.5 text-[15px] leading-5">
               <li>Colle la consigne dans {nom}. Elle prépare un premier plan et, si elle le peut, programme la suite chaque dimanche.</li>
               <li>Copie toute sa réponse, bloc de code compris.</li>
-              <li>Dans l'onglet <Link to="/plan" className="text-brand font-medium">Plan</Link>, touche <strong>Plan IA</strong> et colle-la : les séances s'ajoutent d'un coup.</li>
+              <li>Dans l'onglet <Link to="/plan" className="text-brand font-medium">Plan</Link>, {appuie} <strong>Plan IA</strong> et colle-la : les séances s'ajoutent d'un coup.</li>
             </ol>
           )}
           <p className="text-[13px] text-label-2">

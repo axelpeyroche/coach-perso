@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Selecteur } from "./Menu";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { creerActivite, modifierActivite, supprimerActivite } from "../api";
-import { SPORTS, sportInfo, parseDuree, dureeVersTexte, inputCls, SOURCES } from "../carnet";
+import { SPORTS, sportInfo, parseDuree, dureeVersTexte, inputCls, SOURCES, APPUIE } from "../carnet";
 import Feuille from "./Feuille";
 import { RPE_BASES } from "../utils/rpe";
 import CarteTrace from "./CarteTrace";
@@ -151,7 +151,7 @@ export default function ModalActivite({ activite, onClose, onEnregistre, onSuppr
           {f.rpe === "" && <p className="text-[12px] text-ios-orange mt-1.5 px-1">À noter avant d'enregistrer</p>}
           {estimeCarnet && (
             <p className="text-[12px] text-label-2 mt-1.5 px-1">
-              Estimé par le carnet {RPE_BASES[activite.rpe_auto.base] ?? ""}{activite.rpe_auto.confiance === "faible" ? " (peu sûr)" : ""}. Touche une note pour la confirmer ou la corriger.
+              Estimé par le carnet {RPE_BASES[activite.rpe_auto.base] ?? ""}{activite.rpe_auto.confiance === "faible" ? " (peu sûr)" : ""}. {APPUIE} une note pour la confirmer ou la corriger.
             </p>
           )}
           {activite?.rpe_estime && !activite?.rpe_auto && (

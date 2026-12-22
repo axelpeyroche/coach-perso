@@ -6,7 +6,7 @@ import Card from "./Card";
 import Aide from "./Aide";
 import { useMesures } from "./Forme";
 import { EVEIL, heure, hm } from "./SommeilNuit";
-import { fmtDate, nombre } from "../carnet";
+import { fmtDate, nombre, APPUIE } from "../carnet";
 import { useMontre } from "../montre";
 
 // Données venues de champs personnalisés d'Intervals.icu (Intervals Companion pour l'Apple Watch, ou la marque de la montre) :
@@ -114,7 +114,7 @@ export function RegulariteSommeil() {
       </p>
       <Legende items={[{ label: "Coucher habituel", couleur: INDIGO }, { label: "Coucher décalé de plus d'1 h", couleur: ORANGE }]} />
       <p className="text-[12px] text-label-2 mt-3">Se coucher et se lever à heure fixe, même le week-end, aide autant la récupération que la durée de la nuit.
-        L'écart affiché est la moyenne, sur ces nuits, entre l'heure du coucher et ton heure habituelle (28 j). Touche une nuit pour son détail.</p>
+        L'écart affiché est la moyenne, sur ces nuits, entre l'heure du coucher et ton heure habituelle (28 j). {APPUIE} une nuit pour son détail.</p>
     </Card>
   );
 }

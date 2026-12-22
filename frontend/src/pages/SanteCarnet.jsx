@@ -44,8 +44,9 @@ function joursEntre(du, au) {
 
 // ── Reçu sur 30 jours ───────────────────────────────────────────────────────
 
-function Recu({ r, jours }) {
+function Recu({ r, jours, communs }) {
   const manquants = new Set(r.manquants);
+  const propres = r.manquants.filter((j) => !communs.includes(j)); // les jours vides partout sont dits une fois, au-dessus
   const complet = r.jours >= r.sur;
   return (
     <div className="card p-4 min-w-0">
@@ -65,7 +66,8 @@ function Recu({ r, jours }) {
       <p className="mt-2.5 text-[13px] leading-[18px] text-label-2">
         {!r.suivi ? "Aucune donnée de ce type sur la période."
           : complet ? `Rien ne manque. Dernière donnée : ${jourLong(r.dernier)}.`
-            : `${r.manquants.length > 6 ? `${r.manquants.length} jours sans donnée, dont` : r.manquants.length > 1 ? "Jours sans donnée :" : "Jour sans donnée :"} ${r.manquants.slice(-6).map(jourLong).join(", ")}.`}
+            : !propres.length ? "Aucun autre jour sans donnée."
+              : `${propres.length > 6 ? `${propres.length} ${communs.length ? "autres " : ""}jours sans donnée, dont` : `${communs.length ? "Aussi sans donnée" : propres.length > 1 ? "Jours sans donnée" : "Jour sans donnée"} :`} ${propres.slice(-6).map(jourLong).join(", ")}.`}
       </p>
     </div>
   );
@@ -138,6 +140,8 @@ export default function SanteCarnet() {
 
   const s = data.synchros;
   const jours = joursEntre(s.du, s.au);
+  const suivies = s.recus.filter((r) => r.suivi);
+  const communs = suivies.length > 1 ? suivies[0].manquants.filter((j) => suivies.every((r) => r.manquants.includes(j))) : [];
   const sauvegardes = data.sauvegardes.liste;
   const nbAnomalies = data.anomalies.total;
   const partielles = data.couverture.filter((c) => c.partielle);
@@ -161,8 +165,13 @@ export default function SanteCarnet() {
       {message && <p role="alert" className="card p-4 text-[15px] text-ios-red">{message}</p>}
 
       <Section titre="Reçu sur 30 jours">
+        {communs.length > 0 && (
+          <p className="px-1 text-[15px] text-label-2">
+            {communs.length > 1 ? `${communs.length} jours sans aucune mesure` : "Un jour sans aucune mesure"}{communs.length > 6 ? ", dont" : " :"} {communs.slice(-6).map(jourLong).join(", ")}.
+          </p>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
-          {s.recus.map((r) => <Recu key={r.cle} r={r} jours={jours} />)}
+          {s.recus.map((r) => <Recu key={r.cle} r={r} jours={jours} communs={communs} />)}
         </div>
         <p className="mt-2 px-1 text-[13px] leading-[18px] text-label-2">
           Du {jourLong(s.du)} au {jourLong(s.au)}. Une case orange est un jour où rien n’est arrivé : montre non portée, ou synchro manquée.

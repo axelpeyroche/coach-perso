@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { noterRpe } from "../api";
-import { sportInfo, fmtDateHeure } from "../carnet";
+import { sportInfo, fmtDateHeure, APPUIE } from "../carnet";
 import { RPE_LABELS, RPE_BASES } from "../utils/rpe";
 import Feuille from "./Feuille";
 
@@ -38,8 +38,8 @@ export default function FeuilleRpe({ a, onClose }) {
         </div>
         <p className="mt-3 text-[12px] text-label-2">
           {estime != null
-            ? `Estimé à ${estime} ${origine ?? ""}${a.rpe_auto?.confiance === "faible" ? " (peu sûr)" : ""}. Touche la note qui correspond : le carnet s’en sert pour estimer les suivantes.`
-            : "Touche la note qui correspond : le carnet s’en sert pour estimer les suivantes."}
+            ? `Estimé à ${estime} ${origine ?? ""}${a.rpe_auto?.confiance === "faible" ? " (peu sûr)" : ""}. ${APPUIE} la note qui correspond : le carnet s’en sert pour estimer les suivantes.`
+            : `${APPUIE} la note qui correspond : le carnet s’en sert pour estimer les suivantes.`}
         </p>
         {noter.isError && <p className="mt-2 text-[13px] text-ios-red">Enregistrement impossible. Réessaie.</p>}
       </div>

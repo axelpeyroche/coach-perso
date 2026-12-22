@@ -1,5 +1,7 @@
 // Glossaire des indicateurs : ce que c'est, comment c'est calculé, comment le lire.
 // Affiché par le bouton « i » (composant Aide) et par le glossaire de l’onglet Essentiel des Analyses.
+import { APPUIE, appuie } from "./carnet";
+
 export const GLOSSAIRE = {
   forme: {
     titre: "Forme, fatigue et fraîcheur",
@@ -170,7 +172,7 @@ export const GLOSSAIRE = {
     lire: "Un écart entre la courbe récente et le record montre où tu as de la marge. Une durée jamais testée récemment tire la courbe vers le bas.",
   },
   predictions: {
-    titre: "Prédictions de course",
+    titre: "Prédictions de course (5 km au marathon)",
     quoi: "Le temps que tu pourrais viser sur 5 km, 10 km, semi et marathon.",
     calcul: "Extrapolation depuis tes meilleurs efforts récents et ta VMA (formule de Riegel).",
     lire: "Valable sur plat, frais et reposé. Plus la distance est éloignée de ce que tu cours vraiment, moins la prédiction est fiable.",
@@ -274,7 +276,7 @@ export const GLOSSAIRE = {
   profil_athlete: {
     titre: "Profil d'athlète",
     quoi: "Tes repères du moment réunis sur une fiche : VMA, VO2max, seuil, allure critique, réserve anaérobie, endurance, force et poids de forme. Chacun affiche sa tendance sur 3 mois et ce sur quoi il repose.",
-    calcul: "Chaque repère reprend le calcul de son encart (touche la tuile pour y aller). L'endurance est la perte d'efficacité en fin de sortie longue (médiane des 5 dernières). La force est ta meilleure série de tractions sur 3 mois, ou à défaut l'exercice le plus suivi. Le poids de forme est ton poids moyen autour de tes 3 meilleures performances des 2 dernières années.",
+    calcul: `Chaque repère reprend le calcul de son encart (${appuie} la tuile pour y aller). L'endurance est la perte d'efficacité en fin de sortie longue (médiane des 5 dernières). La force est ta meilleure série de tractions sur 3 mois, ou à défaut l'exercice le plus suivi. Le poids de forme est ton poids moyen autour de tes 3 meilleures performances des 2 dernières années.`,
     lire: "Regarde d'abord la pastille : un repère « fiable » peut régler tes allures, un repère « fragile » ou « ancien » demande un test avant de s'y fier.",
   },
   confiance: {
@@ -359,7 +361,7 @@ export const GLOSSAIRE = {
     titre: "Bilan et type de séance",
     quoi: "Trois phrases qui résument la séance : ce que tu as fait, comment elle se situe par rapport au plan ou à tes habitudes, et le fait le plus marquant. Le type (footing, sortie longue, fractionné, seuil, côtes, course, test) est reconnu tout seul.",
     calcul: "Aucune IA : des règles. Le type vient des répétitions repérées dans l'allure, du temps passé en zones 4 et 5, de la durée comparée à tes sorties des 8 dernières semaines et des mots du titre. Le fait marquant est choisi parmi : record de l'année, régularité des répétitions, dérive du cœur, efficacité, chaleur, tenue en fin de sortie, zones.",
-    lire: "Si le type est faux, touche la pastille et choisis le bon : ton choix reste, et les bilans de semaine s'en servent. Une séance sans tracé ni cardio n'est reconnue que par sa durée et son titre.",
+    lire: `Si le type est faux, ${appuie} la pastille et choisis le bon : ton choix reste, et les bilans de semaine s'en servent. Une séance sans tracé ni cardio n'est reconnue que par sa durée et son titre.`,
   },
   intervalles: {
     titre: "Répétitions détectées",
@@ -380,7 +382,7 @@ export const GLOSSAIRE = {
     lire: "En endurance, aller plus vite que prévu fait baisser la note autant qu'aller plus lentement : la consigne compte plus que la performance. Une note basse n'est pas une mauvaise séance, seulement une séance différente du plan.",
   },
   prediction_course: {
-    titre: "Prédiction de course",
+    titre: "Prédiction de ta prochaine course",
     quoi: "Le temps que tu peux viser sur ta prochaine course, avec une fourchette et l'allure à tenir sur chaque tronçon du parcours.",
     calcul: "Le tracé est découpé tous les 50 m ; chaque pas est converti en distance équivalente à plat selon sa pente, avec tes propres allures en montée et en descente quand tu as assez de données. Le temps vient de ta VMA et de la part de VMA tenable sur cette durée. Une marge s'ajoute si tes sorties longues sont courtes ou si tu faiblis en fin de sortie. Optimiste = −3 %, prudente = +5 % ou plus quand les données manquent.",
     lire: "Prends la visée comme plan de course et la prudente comme allure de départ : on rattrape rarement un départ trop rapide. Le tableau donne le temps écoulé à la fin de chaque tronçon. L'estimation ignore les arrêts, la météo, la boue et la technicité : ajoute-les toi-même.",
@@ -407,19 +409,19 @@ export const GLOSSAIRE = {
     titre: "Bilan de la semaine ou du mois",
     quoi: "Ce que tu as fait sur la période : volume, charge, intensité, sommeil, faits marquants et liste des séances.",
     calcul: "Tout est recalculé à partir du carnet. La comparaison se fait avec la période précédente et avec la moyenne des quatre précédentes ; si la période est en cours, on compare à la même avancée (du lundi au même jour, ou du 1er au même quantième).",
-    lire: "Une semaine à plus de 130 % de la moyenne des quatre précédentes est une hausse nette : surveille la suivante. À moins de 70 %, c'est une semaine allégée, utile après un bloc chargé. « Exporter en PDF » ouvre l'impression du navigateur : choisis « Enregistrer au format PDF ».",
+    lire: "Une semaine à plus de 130 % de la moyenne des quatre précédentes est une hausse nette. À moins de 70 %, c'est une semaine allégée, utile après un bloc chargé. « Exporter en PDF » ouvre l'impression du navigateur : choisis « Enregistrer au format PDF ».",
   },
   bilan_intensite: {
-    titre: "Répartition de l'intensité",
+    titre: "Intensité de la période (Bilan)",
     quoi: "La part du temps passée en facile, en modéré et en dur sur la période.",
     calcul: "Pour chaque séance avec la fréquence cardiaque, le temps est réparti selon tes zones (facile = Z1–Z2, modéré = Z3, dur = Z4 et plus). Sans fréquence cardiaque, la séance est classée d'un bloc d'après l'effort ressenti. Les séances sans l'un ni l'autre ne sont pas comptées.",
-    lire: "En endurance, un repère courant est d'environ 80 % de facile. Beaucoup de modéré et peu de facile : tes footings sont sans doute trop rapides.",
+    lire: "En endurance, un repère courant est d'environ 80 % de facile. Beaucoup de modéré et peu de facile peut venir de footings courus au-dessus de la zone facile.",
   },
   calendrier: {
     titre: "Calendrier",
     quoi: "Le mois d'un coup d'œil : séances faites, séances prévues, marqueurs du jour (maladie, voyage…) et charge de chaque journée.",
     calcul: "Le fond bleu d'une case suit la charge du jour, rapportée à tes grosses journées des douze derniers mois : plus il est soutenu, plus la journée a pesé. Une séance prévue déjà réalisée n'apparaît qu'une fois, comme séance faite.",
-    lire: "Touche un jour pour voir le détail. Une séance prévue se déplace : à l'ordinateur, glisse-la sur un autre jour ; au téléphone, « Déplacer » puis touche le jour voulu. Le total de chaque semaine (à droite sur grand écran) ouvre son bilan.",
+    lire: `${APPUIE} un jour pour voir le détail. Une séance prévue se déplace : à l'ordinateur, glisse-la sur un autre jour ; au téléphone, « Déplacer » puis ${appuie} le jour voulu. Le total de chaque semaine (à droite sur grand écran) ouvre son bilan.`,
   },
   jalons: {
     titre: "Caps franchis",

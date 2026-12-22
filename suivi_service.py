@@ -112,13 +112,13 @@ NIVEAU_MALADIE = ("Signes de maladie possible",
                   "Ta FC de repos est nettement au-dessus de ta normale alors que tu t'es peu entraîné : "
                   "repos ou marche, pas de séance dure tant que ça ne revient pas.")
 
-NIVEAU_MALADE = ("Malade", "Tu as marqué ce jour comme malade : repos complet. Les mesures d'aujourd'hui "
+NIVEAU_MALADE = ("Malade", "Tu as marqué ce jour comme malade. Les mesures d'aujourd'hui "
                  "ne compteront pas dans ta référence.")
 
 NIVEAUX = {
-    "vert": ("En forme", "Feu vert : tu peux faire la séance la plus exigeante de la semaine."),
-    "orange": ("Normal", "Récupération incomplète : garde l'intensité sous contrôle aujourd'hui."),
-    "rouge": ("Fatigue", "Signes de fatigue marqués : allège la séance (endurance facile) ou prends du repos."),
+    "vert": ("En forme", "VFC et FC de repos dans ta plage habituelle ou au-dessus."),
+    "orange": ("Normal", "Une partie de tes mesures est un peu hors de ta plage habituelle."),
+    "rouge": ("Fatigue", "Tes mesures sont nettement hors de ta plage habituelle."),
 }
 
 
@@ -368,33 +368,46 @@ def exercices_muscu(texte: str) -> list[dict]:
     return out
 
 
-def _records_muscu(acts: list[Activite]) -> dict:
+def _records_muscu(acts: list[Activite], lignes: Optional[list[dict]] = None) -> dict:
+    """Records de muscu. `lignes` : séries de capacites_service.series_realisees (séances guidées,
+    puis notes libres pour les autres jours)."""
     muscu = [a for a in acts if a.sport in ("muscu", "hiit")]
+    par_jour = {a.debut.date(): a for a in muscu}
     par_ex: dict[str, list[dict]] = defaultdict(list)
-    for a in muscu:
-        for e in exercices_muscu(f"{a.notes or ''}"):
-            par_ex[e["nom"]].append({**e, "date": a.debut.date().isoformat(), "activite_id": a.id, "titre": a.titre})
+    for x in lignes or []:
+        # Un mot inconnu suivi d'un nombre dans une note (« Douleur : 3 ») n'est pas un exercice
+        if x["source"] == "notes" and x["max"] and not x["groupes"]:
+            continue
+        a = par_jour.get(x["jour"])
+        par_ex[x["nom"]].append({**x, "date": x["jour"].isoformat(), "activite_id": a.id if a else None})
     exercices = []
-    for nom, lignes in par_ex.items():
-        lignes.sort(key=lambda x: x["date"])
-        meilleur = max(lignes, key=lambda x: (x["reps"], x["kg"] or 0))
-        volume = max(lignes, key=lambda x: x["series"] * x["reps"] * (x["kg"] or 1))
-        charges = [x for x in lignes if x["kg"]]
-        rm = max(charges, key=lambda x: x["kg"] * (1 + x["reps"] / 30)) if charges else None
-        # Progression : chaque fois que les répétitions par série ont été battues
+    for nom, toutes in par_ex.items():
+        lignes_ex = [x for x in toutes if x["reps"]]
+        tenues = [x for x in toutes if x["tenue_s"]]
+        nb = len({x["date"] for x in toutes})
+        if not lignes_ex and not tenues:
+            continue
+        # Exercice tenu (planche, gainage…) : le record est la durée, pas les répétitions
+        cle = "reps" if lignes_ex else "tenue_s"
+        valides = lignes_ex or tenues
+        meilleur = max(valides, key=lambda x: (x[cle], x["kg"] or 0))
+        volume = max(valides, key=lambda x: x["series"] * x[cle] * (x["kg"] or 1))
+        charges = [x for x in lignes_ex if x["kg"]]
+        rm = max(charges, key=lambda x: x["kg"] * (1 + min(x["reps"], 20) / 30)) if charges else None
+        # Progression : chaque fois que la meilleure série a été battue
         progression, best = [], 0
-        for x in lignes:
-            if x["reps"] > best:
-                best = x["reps"]
-                progression.append({"date": x["date"], "reps": x["reps"], "kg": x["kg"]})
+        for x in valides:
+            if x[cle] > best:
+                best = x[cle]
+                progression.append({"date": x["date"], "reps": x["reps"], "tenue_s": x["tenue_s"], "kg": x["kg"]})
         exercices.append({
-            "nom": nom, "nb": len(lignes), "derniere": lignes[-1]["date"],
-            "meilleure_serie": {"reps": meilleur["reps"], "kg": meilleur["kg"], "date": meilleur["date"],
-                                "activite_id": meilleur["activite_id"]},
-            "meilleur_volume": {"series": volume["series"], "reps": volume["reps"], "kg": volume["kg"],
-                                "total": round(volume["series"] * volume["reps"]), "date": volume["date"],
-                                "activite_id": volume["activite_id"]},
-            "rm_estime": {"kg": round(rm["kg"] * (1 + rm["reps"] / 30), 1), "date": rm["date"],
+            "nom": nom, "nb": nb, "derniere": toutes[-1]["date"],
+            "meilleure_serie": {"reps": meilleur["reps"], "tenue_s": meilleur["tenue_s"], "kg": meilleur["kg"],
+                                "date": meilleur["date"], "activite_id": meilleur["activite_id"]},
+            "meilleur_volume": {"series": volume["series"], "reps": volume["reps"], "tenue_s": volume["tenue_s"],
+                                "kg": volume["kg"], "total": round(volume["series"] * volume[cle]),
+                                "date": volume["date"], "activite_id": volume["activite_id"]},
+            "rm_estime": {"kg": round(rm["kg"] * (1 + min(rm["reps"], 20) / 30), 1), "date": rm["date"],
                           "activite_id": rm["activite_id"]} if rm else None,
             "progression": progression,
         })
@@ -408,7 +421,7 @@ def _records_muscu(acts: list[Activite]) -> dict:
     return {
         "exercices": exercices,
         "nb_seances": len(muscu),
-        "nb_notees": sum(1 for a in muscu if exercices_muscu(a.notes or "")),
+        "nb_notees": len({x["jour"] for x in lignes or []} & set(par_jour)),
         "plus_longue": {"duree_sec": longue.duree_sec, "duree_str": cs.fmt_duree(longue.duree_sec),
                         "date": longue.debut.date().isoformat(), "activite_id": longue.id, "titre": longue.titre}
         if longue and longue.duree_sec else None,
@@ -432,6 +445,11 @@ def _historique_records(acts: list[Activite]) -> dict[str, list[dict]]:
     return hist
 
 
+def _series(db: Session, user: Utilisateur, acts: list[Activite]) -> list[dict]:
+    from capacites_service import series_realisees
+    return series_realisees(db, user.id, acts, aujourdhui(user))
+
+
 def records(db: Session, user: Utilisateur) -> dict:
     acts = (db.query(Activite).filter(Activite.utilisateur_id == user.id).order_by(Activite.debut).all())
     an.maj_efforts(db, user.id, acts)
@@ -447,7 +465,7 @@ def records(db: Session, user: Utilisateur) -> dict:
         },
         "officiels": stats["records"]["distances"],
         "autres": stats["records"]["autres"],
-        "muscu": _records_muscu(acts),
+        "muscu": _records_muscu(acts, _series(db, user, acts)),
     }
 
 
@@ -463,10 +481,11 @@ def records_recents(db: Session, user: Utilisateur, depuis: datetime) -> list[st
         if len(suite) >= 2 and suite[-1]["activite_id"] in nouvelles:
             gain = suite[-2]["temps_sec"] - suite[-1]["temps_sec"]
             msgs.append(f"{label} en {suite[-1]['temps_str']} (−{cs.fmt_duree(gain)})")
-    for e in _records_muscu(acts)["exercices"]:
+    for e in _records_muscu(acts, _series(db, user, acts))["exercices"]:
         prog = e["progression"]
         if len(prog) >= 2 and e["meilleure_serie"]["activite_id"] in nouvelles:
-            msgs.append(f"{e['nom']} : {prog[-1]['reps']:g} répétitions (avant {prog[-2]['reps']:g})")
+            cle, unite = ("reps", "répétitions") if prog[-1]["reps"] else ("tenue_s", "s")
+            msgs.append(f"{e['nom']} : {prog[-1][cle]:g} {unite} (avant {prog[-2][cle]:g})")
     return msgs
 
 
@@ -671,7 +690,7 @@ def notifications_matin(db: Session, user: Utilisateur, depuis: Optional[datetim
     if actif["vfc"] and f["vfc_basse_jours"] >= ALERTE_VFC_JOURS:
         envoyees += envoyer(db, user.id, "VFC en baisse",
                             f"Ta VFC est sous ta normale depuis {f['vfc_basse_jours']} mesures d'affilée : "
-                            "fatigue, stress ou maladie qui couve. Lève le pied quelques jours.", "/stats", "vfc")
+                            "fatigue, stress ou maladie qui couve.", "/stats", "vfc")
     if actif["fc_repos"] and f["fc_haute_jours"] >= ALERTE_FC_JOURS and f["fc_ecart"] is not None:
         envoyees += envoyer(db, user.id, "FC de repos en hausse",
                             f"{f['fc_repos']:g} bpm ce matin, soit +{f['fc_ecart']} par rapport à ta normale, "

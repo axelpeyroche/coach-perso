@@ -232,8 +232,8 @@ def proposition_adaptation(seances: list[SeancePrevue], auj: date, statut: Optio
                  "et stop si la FC de repos remonte.")
     elif statut == "rouge":
         horizon, seuil, raison = 0, 4.5, "fatigue"
-        titre = "Forme en berne : allège aujourd'hui"
-        texte = "Une séance dure faite fatigué coûte plus qu'elle ne rapporte. Allège-la ou décale-la d'un jour."
+        titre = "Mesures du matin sous ton habituel"
+        texte = "Une séance exigeante est prévue aujourd'hui. Tu peux la garder, l'alléger ou la décaler."
     else:
         return None
     cibles = [p for p in seances if auj <= p.jour <= auj + timedelta(days=horizon) and intensite(p) >= seuil

@@ -121,7 +121,7 @@ def controles(montre: Optional[str], activites: list, wellness: list, ids_carnet
         else:
             points.append(_point("carnet", "Séances dans le carnet", "partiel",
                                  f"{len(manquantes)} séance{'s' if len(manquantes) > 1 else ''} d'Intervals.icu pas encore "
-                                 "dans le carnet (ou supprimée(s) du carnet).",
+                                 "dans le carnet (ou retirées du carnet).",
                                  "Lance une synchronisation : elle récupère les séances manquantes.", action="synchro"))
 
     # 3. Tracé GPS et FC des séances

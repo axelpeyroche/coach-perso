@@ -51,7 +51,7 @@ def etat_forme(ctl: float, tsb: float) -> dict:
         return {"code": "neutre", "label": "Équilibré"}
     if r > -0.30:
         return {"code": "productif", "label": "Fatigue productive : tu progresses"}
-    return {"code": "surcharge", "label": "Surcharge : risque de blessure, allège"}
+    return {"code": "surcharge", "label": "Surcharge : risque de blessure accru"}
 
 
 def derive_cardiaque(temps: list, fc: list, distance: list, echauffement_s: int = 600) -> Optional[float]:

@@ -167,7 +167,7 @@ export default function Parcours() {
                     <span className="flex-1 min-w-0">
                       <span className={`block text-[15px] truncate ${sel ? "font-semibold" : ""}`}>{f.nom}</span>
                       <span className="block text-[12px] text-label-2 chiffres">
-                        {km(f.distance_km)} km · {f.dplus_m} m D+ · {f.boucle ? "boucle" : "aller simple"}
+                        {km(f.distance_km)} km · {nombre(f.dplus_m, 0)} m D+ · {f.boucle ? "boucle" : "aller simple"}
                       </span>
                     </span>
                     <span className={`text-[18px] text-label-3 transition-transform ${sel ? "rotate-90" : ""}`} aria-hidden>›</span>

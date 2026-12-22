@@ -194,7 +194,7 @@ export default function FormeJour() {
 
       {f.vfc_basse_jours >= 3 && (
         <p className="ml-6 rounded-xl bg-ios-red/[0.12] px-3 py-2 text-[13px] leading-[18px] text-ios-red">
-          VFC sous ta normale depuis {f.vfc_basse_jours} mesures d'affilée : lève le pied quelques jours.
+          VFC sous ta normale depuis {f.vfc_basse_jours} mesures d'affilée.
         </p>
       )}
 

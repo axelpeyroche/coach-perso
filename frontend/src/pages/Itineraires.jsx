@@ -10,6 +10,7 @@ import {
   modifierFavoriItineraire, proposerItineraires, renommerFavoriItineraire, supprimerFavoriItineraire, tracerItineraire,
 } from "../api";
 import * as T from "./itineraireTrace";
+import { nombre, APPUIE } from "../carnet";
 import Profil from "../components/ProfilAltitude";
 
 // ── Réglages ───────────────────────────────────────────────────────────────
@@ -118,7 +119,7 @@ function ChoixPoint({ titre, point, setPoint, pointage, setPointage, cle, gps, p
         <button type="button" onClick={() => setPointage(pointage === cle ? null : cle)} className="ligne w-full text-left">
           <Icone d={I_EPINGLE} />
           <span className="flex-1 text-[16px] md:text-[15px]">
-            {pointage === cle ? "Touche la carte…" : "Sur la carte"}
+            {pointage === cle ? `${APPUIE} la carte…` : "Sur la carte"}
           </span>
           {mode === "carte" && <Coche />}
         </button>
@@ -147,11 +148,11 @@ function PanneauRetouche({ edition, stats, allure, onAnnuler, onRevenir, onTermi
       <div>
         <p className="text-[12px] font-semibold text-label-2">Retouche du tracé</p>
         <p className="text-[18px] font-semibold chiffres">
-          {km(stats.distance_km)} km · {stats.dplus_m} m D+
+          {km(stats.distance_km)} km · {nombre(stats.dplus_m, 0)} m D+
           {t && <span className="font-normal text-label-2"> · ≈ {t}</span>}
         </p>
         {change && (
-          <p className="text-[12px] text-label-2 chiffres">Avant : {km(edition.avant.distance_km)} km · {edition.avant.dplus_m} m D+</p>
+          <p className="text-[12px] text-label-2 chiffres">Avant : {km(edition.avant.distance_km)} km · {nombre(edition.avant.dplus_m, 0)} m D+</p>
         )}
       </div>
       {edition.erreur && <p className="text-[13px] text-ios-red" role="alert">{edition.erreur}</p>}
@@ -272,7 +273,7 @@ function Proposition({ r, i, choisie, onChoisir, sport, distance, dplus, boucle,
             <span className="flex-1 min-w-0">
               {r.nom && <span className="block text-[13px] font-semibold text-label-2 truncate">★ {r.nom}</span>}
               <span className="block text-[16px] font-semibold chiffres">
-                {km(r.distance_km)} km · {r.dplus_m} m D+
+                {km(r.distance_km)} km · {nombre(r.dplus_m, 0)} m D+
                 {temps && <span className="font-normal text-label-2"> · ≈ {temps}</span>}
               </span>
               <span className="mt-1 flex flex-wrap items-center gap-1.5">

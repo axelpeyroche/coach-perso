@@ -1094,9 +1094,9 @@ def alertes_nuit(mesures: dict[str, dict[date, float]], auj: date) -> Optional[d
     if not any(s["alerte"] for s in signaux):
         message = "Respiration et oxygénation habituelles cette nuit"
     elif consecutives >= 2:
-        message = f"{consecutives} nuits inhabituelles de suite : possible infection ou grosse fatigue, allège"
+        message = f"{consecutives} nuits inhabituelles de suite."
     else:
-        message = "Nuit inhabituelle : guette les signes (gorge, fièvre) et reste prudent"
+        message = "Nuit inhabituelle"
     return {"jour": j.isoformat(), "signaux": signaux, "alerte": consecutives > 0,
             "nuits_consecutives": consecutives, "message": message}
 

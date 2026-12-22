@@ -117,7 +117,10 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
           <h3 className="text-[17px] font-semibold truncate">{o.titre}</h3>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {o.statut === "atteint" && <span className="badge bg-ios-green/15 text-ios-green">Atteint</span>}
+          {/* Course courue mais temps visé manqué : « Terminé », pas « Atteint » */}
+          {o.statut === "atteint" && (o.realise && o.ecart_sec > 0
+            ? <span className="badge bg-remplissage text-label-2">Terminé</span>
+            : <span className="badge bg-ios-green/15 text-ios-green">Atteint</span>)}
           {o.statut === "abandonne" && <span className="badge bg-remplissage text-label-2">Abandonné</span>}
           {o.statut === "actif" && echeance && (
             <span className="badge bg-brand/[0.12] text-brand text-[12px] chiffres">{echeance}</span>
@@ -128,7 +131,7 @@ export function ObjectifCarte({ o, onEdit, compact = false }) {
 
       {o.type === "course" ? (
         <div className={clsx("grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]")}>
-          <Tuile label="Distance" value={o.distance_km ? `${fmtDistance(o.distance_km, 2)}` : "—"} sub={o.dplus_m ? `${o.dplus_m} m D+` : null} />
+          <Tuile label="Distance" value={o.distance_km ? `${fmtDistance(o.distance_km, 2)}` : "—"} sub={o.dplus_m ? `${nombre(o.dplus_m, 0)} m D+` : null} />
           <Tuile label="Objectif" value={o.temps_cible_sec ? o.temps_cible_str : "—"} sub={o.allure_cible_str} />
           {o.realise ? (
             <>

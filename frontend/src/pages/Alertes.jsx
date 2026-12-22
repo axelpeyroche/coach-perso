@@ -33,10 +33,10 @@ function Alerte({ c }) {
         <p className={clsx("text-[12px] font-semibold uppercase tracking-[0.02em]", t.texte)}>{t.label}</p>
         <h3 className="text-[17px] leading-[22px] font-semibold mt-0.5">{c.titre}</h3>
         <p className="text-[15px] leading-5 text-label-2 mt-1">{c.texte}</p>
-        {c.action && (
+        {c.repere && (
           <div className="mt-3 rounded-[12px] bg-remplissage/60 px-3.5 py-2.5">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.02em] text-label-2">Quoi faire</p>
-            <p className="text-[15px] leading-5 mt-0.5">{c.action}</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.02em] text-label-2">Repère</p>
+            <p className="text-[15px] leading-5 mt-0.5">{c.repere}</p>
           </div>
         )}
         {c.lien && (
@@ -54,7 +54,7 @@ export default function Alertes() {
   const alertes = data?.alertes ?? [];
   const bons = data?.bons ?? [];
   const resume = !data ? "Centre d’alertes"
-    : alertes.length ? [data.nb_alerte && `${data.nb_alerte} à traiter`, data.nb_attention && `${data.nb_attention} à surveiller`].filter(Boolean).join(" · ")
+    : alertes.length ? [data.nb_alerte && `${data.nb_alerte} en alerte`, data.nb_attention && `${data.nb_attention} à surveiller`].filter(Boolean).join(" · ")
       : "Rien à signaler";
 
   return (

@@ -376,7 +376,7 @@ export default function BandeauSpotify({ sp }) {
           <span className="min-w-0">
             <span className={`block text-[14px] font-semibold ${piste ? "truncate" : "line-clamp-2"}`}>{piste?.name ?? (erreur || "Spotify")}</span>
             <span className="block text-[12px] text-white/60 truncate">
-              {piste ? [artiste, nomContexte].filter(Boolean).join(" · ") : erreur ? "Touche pour les playlists" : "Rien en lecture · touche pour choisir"}
+              {piste ? [artiste, nomContexte].filter(Boolean).join(" · ") : erreur ? "Appuie pour les playlists" : "Rien en lecture · appuie pour choisir"}
             </span>
           </span>
         </button>

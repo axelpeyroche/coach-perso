@@ -4,8 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { getTerrains, getTrace } from "../api";
 import { nombre } from "../carnet";
 import Profil, { profil } from "./ProfilAltitude";
+import { Segmente } from "./ui";
 
 const ALTITUDE = "#30B0C7"; // couleur de l'altitude dans les courbes de la fiche
+const PIED = /course|trail|marche|rando/;
 const TYPES_TERRAIN = { sentier: "sentier", chemin: "chemin", bitume: "route" };
 
 // maplibre 6 (ESM) : le worker est un fichier à part, à servir depuis nos propres assets
@@ -239,6 +241,79 @@ function pointA(g, d) {
   return { i: lo, pos: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], t: g.temps[lo] + (g.temps[hi] - g.temps[lo]) * f,
     dp: g.dplus[lo] + (g.dplus[hi] - g.dplus[lo]) * f };
 }
+// Tracé coloré : allure, pente ou fréquence cardiaque de chaque portion, lissées sur ±60 m
+const RAMPE = ["#2F7DF6", "#19B5C9", "#34C759", "#FFCC00", "#FF9500", "#FF3B30"];
+const PALIERS_PENTE = [[-8, "#5856D6"], [-3, "#19B5C9"], [3, "#34C759"], [8, "#FF9500"], [Infinity, "#FF3B30"]];
+const chronoAllure = (v) => { const s = Math.round(3600 / v); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function mesures(points, g, mode, cardio) {
+  const n = points.length, val = new Array(n).fill(null);
+  if (mode === "fc") {
+    const lignes = (cardio ?? []).filter((l) => l.fc != null && l.t != null);
+    let j = 0;
+    for (let i = 0; i < n && lignes.length; i++) {
+      while (j < lignes.length - 1 && lignes[j + 1].t <= g.temps[i]) j++;
+      if (Math.abs(lignes[j].t - g.temps[i]) < 60) val[i] = lignes[j].fc;
+    }
+    return val;
+  }
+  let a = 0, b = 0;
+  for (let i = 0; i < n; i++) {
+    while (a < i && g.cumul[i] - g.cumul[a] > 60) a++;
+    while (b < n - 1 && g.cumul[b] - g.cumul[i] < 60) b++;
+    const d = g.cumul[b] - g.cumul[a];
+    if (d < 20) continue;
+    if (mode === "pente") {
+      if (points[a][2] != null && points[b][2] != null) val[i] = ((points[b][2] - points[a][2]) / d) * 100;
+    } else {
+      const t = g.temps[b] - g.temps[a];
+      if (t > 0) val[i] = (d / t) * 3.6; // km/h
+    }
+  }
+  return val;
+}
+
+// Portions de même couleur, et bornes de l'échelle (les 5 % extrêmes de chaque côté sont écrêtés)
+function colorer(points, g, mode, cardio) {
+  const val = mesures(points, g, mode, cardio);
+  const tri = val.filter((v) => v != null).sort((x, y) => x - y);
+  if (tri.length < 10) return null;
+  const bas = tri[Math.floor(tri.length * 0.05)], haut = tri[Math.floor(tri.length * 0.95)];
+  const teinte = (v) => {
+    if (v == null) return "#8E8E93";
+    if (mode === "pente") return PALIERS_PENTE.find(([max]) => v < max)[1];
+    const f = haut > bas ? (v - bas) / (haut - bas) : 0.5;
+    return RAMPE[Math.max(0, Math.min(RAMPE.length - 1, Math.floor(f * RAMPE.length)))];
+  };
+  const features = [];
+  for (let i = 1; i < points.length; i++) {
+    const c = teinte(val[i]), der = features.at(-1);
+    if (der?.properties.c === c) der.geometry.coordinates.push(g.coords[i]);
+    else features.push({ type: "Feature", properties: { c }, geometry: { type: "LineString", coordinates: [g.coords[i - 1], g.coords[i]] } });
+  }
+  return { bas, haut, donnees: { type: "FeatureCollection", features } };
+}
+
+function LegendeTrace({ mode, echelle, pied }) {
+  if (mode === "pente") {
+    return (
+      <p className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[12px] text-label-2 chiffres">
+        {["< −8 %", "−8 à −3 %", "plat", "3 à 8 %", "> 8 %"].map((l, i) => (
+          <span key={l} className="flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-full" style={{ background: PALIERS_PENTE[i][1] }} />{l}</span>
+        ))}
+      </p>
+    );
+  }
+  const dire = (v) => (mode === "fc" ? `${Math.round(v)} bpm` : pied ? `${chronoAllure(v)} /km` : `${nombre(v, 0)} km/h`);
+  return (
+    <p className="flex items-center justify-center gap-2 text-[12px] text-label-2 chiffres">
+      {dire(echelle.bas)}
+      <span aria-hidden className="h-2 w-32 rounded-full" style={{ background: `linear-gradient(to right, ${RAMPE.join(", ")})` }} />
+      {dire(echelle.haut)}
+    </p>
+  );
+}
+
 function cap(a, b) {
   const y = Math.sin((b[0] - a[0]) * RAD) * Math.cos(b[1] * RAD);
   const x = Math.cos(a[1] * RAD) * Math.sin(b[1] * RAD) - Math.sin(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.cos((b[0] - a[0]) * RAD);
@@ -374,7 +449,7 @@ function ActionsTrace({ data, titre, sport }) {
   );
 }
 
-export default function CarteTrace({ activiteId, position, onPosition, titre, sport }) {
+export default function CarteTrace({ activiteId, position, onPosition, titre, sport, cardio }) {
   const conteneur = useRef(null);
   const cadre = useRef(null);
   const carte = useRef(null);
@@ -388,6 +463,7 @@ export default function CarteTrace({ activiteId, position, onPosition, titre, sp
   const [prete, setPrete] = useState(false);
   const [fond, setFond] = useState("satellite");
   const [vue, setVue] = useState("2d");
+  const [teinte, setTeinte] = useState("uni"); // uni | allure | pente | fc
   const { data, isLoading, isError } = useQuery({
     queryKey: ["trace", activiteId], queryFn: () => getTrace(activiteId), staleTime: Infinity,
   });
@@ -447,6 +523,9 @@ export default function CarteTrace({ activiteId, position, onPosition, titre, sp
           layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#fff", "line-width": 6 } });
         m.addLayer({ id: "trace", type: "line", source: "trace",
           layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": "#FF3B30", "line-width": 3.5 } });
+        m.addSource("teintes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+        m.addLayer({ id: "teintes", type: "line", source: "teintes",
+          layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": ["get", "c"], "line-width": 4 } });
         m.addSource("bouts", { type: "geojson", data: { type: "FeatureCollection", features: [
           { type: "Feature", properties: { c: "#34C759" }, geometry: { type: "Point", coordinates: coords[0] } },
           { type: "Feature", properties: { c: "#1C1C1E" }, geometry: { type: "Point", coordinates: coords.at(-1) } },
@@ -469,6 +548,18 @@ export default function CarteTrace({ activiteId, position, onPosition, titre, sp
     })();
     return () => { annule = true; cancelAnimationFrame(survol.current.raf); survol.current.actif = false; carte.current?.remove(); carte.current = null; setPrete(false); };
   }, [data]);
+
+  // Couleurs du tracé selon la mesure choisie
+  const coloration = useMemo(
+    () => (teinte === "uni" || !data?.points?.length ? null : colorer(data.points, preparer(data.points, data.dplus_m), teinte, cardio)),
+    [teinte, data, cardio]);
+  const avecTemps = (data?.points?.at(-1)?.[3] ?? 0) > 0;
+  const teintes = [["uni", "Uni"], avecTemps && ["allure", PIED.test(sport ?? "") ? "Allure" : "Vitesse"], avecAltitude && ["pente", "Pente"],
+    avecTemps && cardio?.some((l) => l.fc != null) && ["fc", "Cardio"]].filter(Boolean);
+  useEffect(() => {
+    if (!prete || !carte.current) return;
+    carte.current.getSource("teintes").setData(coloration?.donnees ?? { type: "FeatureCollection", features: [] });
+  }, [coloration, prete]);
 
   // Point du profil sous le doigt, repéré sur la carte
   useEffect(() => {
@@ -516,6 +607,7 @@ export default function CarteTrace({ activiteId, position, onPosition, titre, sp
     const m = carte.current;
     m.setPaintProperty("trace", "line-opacity", oui ? 0.35 : 1);
     m.setPaintProperty("trace-bord", "line-opacity", oui ? 0.35 : 1);
+    m.setPaintProperty("teintes", "line-opacity", oui ? 0.35 : 1);
   }
 
   function pause() {
@@ -645,10 +737,16 @@ export default function CarteTrace({ activiteId, position, onPosition, titre, sp
           </div>
         )}
       </div>
+      {data && teintes.length > 1 && (
+        <div className="space-y-2 py-1">
+          <Segmente label="Couleur du tracé" options={teintes} valeur={teinte} onChange={setTeinte} />
+          {coloration && <LegendeTrace mode={teinte} echelle={coloration} pied={PIED.test(sport ?? "")} />}
+        </div>
+      )}
       {data && (
         <p className="text-[12px] text-label-2 text-center chiffres">
           Tracé GPS · {data.distance_km?.toFixed(2).replace(".", ",")} km
-          {data.dplus_m != null && ` · ${data.dplus_m} m D+`}
+          {data.dplus_m != null && ` · ${nombre(data.dplus_m, 0)} m D+`}
           {terrain?.repartition && Object.entries(TYPES_TERRAIN)
             .filter(([k]) => terrain.repartition[k] > 0)
             .map(([k, l]) => ` · ${terrain.repartition[k]} % ${l}`).join("")}

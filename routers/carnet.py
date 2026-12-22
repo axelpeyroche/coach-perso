@@ -189,6 +189,7 @@ def lister_activites(
     fc_max: Optional[int] = Query(None, ge=0),
     meteo: Optional[str] = Query(None, max_length=20),
     lieu: Optional[str] = Query(None, max_length=20),
+    sans_trajets: bool = False,
     limit: int = Query(50, ge=1, le=1000),
     offset: int = Query(0, ge=0),
     current_user: Utilisateur = Depends(get_current_user),
@@ -216,9 +217,11 @@ def lister_activites(
     for mot in rs.mots(q):  # chaque mot dans le titre ou les notes
         m = rs.motif(mot)
         req = req.filter((Activite.titre.ilike(m, escape="\\")) | (Activite.notes.ilike(m, escape="\\")))
-    if type or meteo or lieu:
+    if type or meteo or lieu or sans_trajets:
         # Critères lus dans le détail des séances : filtrés ici, puis paginés
         tous = req.order_by(Activite.debut.desc()).all()
+        if sans_trajets:
+            tous = [a for a in tous if not cs.est_trajet(a)]
         if type and ss.maj_types(db, current_user.id, tous):  # types pas encore reconnus
             db.commit()
         tous = rs.filtrer(db, current_user, tous, type, meteo, lieu)

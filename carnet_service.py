@@ -100,7 +100,7 @@ def fmt_duree(sec: Optional[int]) -> Optional[str]:
         return None
     h, rest = divmod(int(sec), 3600)
     m, s = divmod(rest, 60)
-    return f"{h}h{m:02d}" if h else f"{m}min{s:02d}" if s else f"{m}min"
+    return f"{h}\u00a0h\u00a0{m:02d}" if h else f"{m}\u00a0min\u00a0{s:02d}" if s else f"{m}\u00a0min"
 
 
 def fmt_allure(sec_par_km: Optional[float]) -> Optional[str]:
@@ -173,6 +173,21 @@ def type_seance(details: Optional[dict]) -> Optional[dict]:
     return {"cle": cle, "label": TYPES_SEANCE[cle], "auto": True} if cle in TYPES_SEANCE else None
 
 
+# Trajets du quotidien : vélotaf nommé comme tel, ou vélo/marche sans titre de moins d'une heure
+MOTS_TRAJET = ("vélotaf", "velotaf", "trajet", "commute")
+TRAJET_MAX_SEC = 3600
+
+
+def est_trajet(a: Activite) -> bool:
+    """Déplacement utilitaire, à distinguer d'une séance (carnet « Séances seulement », plan)."""
+    if a.sport not in ("velo", "marche") or a.est_competition:
+        return False
+    titre = (a.titre or "").strip().lower()
+    if titre:
+        return any(m in titre for m in MOTS_TRAJET)
+    return bool(a.duree_sec) and a.duree_sec < TRAJET_MAX_SEC
+
+
 def serialiser_activite(a: Activite) -> dict:
     try:
         details = json.loads(a.details) if a.details else None
@@ -196,6 +211,7 @@ def serialiser_activite(a: Activite) -> dict:
         "sport_label": SPORTS.get(a.sport, SPORTS["autre"])["label"],
         "emoji": SPORTS.get(a.sport, SPORTS["autre"])["emoji"],
         "titre": a.titre,
+        "trajet": est_trajet(a),
         "debut": a.debut.isoformat() if a.debut else None,
         "duree_sec": a.duree_sec,
         "duree_str": fmt_duree(a.duree_sec),
@@ -846,7 +862,7 @@ def _markdown_analyses(r: Optional[dict]) -> list[str]:
     som = r.get("sommeil") or {}
     if som.get("moy_7j"):
         l.append(f"- Sommeil : {som['moy_7j']} h/nuit sur 7 j ({som['moy_28j']} h sur 28 j), "
-                 f"{som['nuits_courtes_7j']} nuit(s) < 7 h cette semaine")
+                 f"{som['nuits_courtes_7j']} nuit{'s' if som['nuits_courtes_7j'] > 1 else ''} < 7 h cette semaine")
     for k, lab in (("zones_4s", "4 dernières semaines"), ("zones_12s", "12 dernières semaines")):
         z = r.get(k) or {}
         if z.get("couvert_min"):
@@ -856,7 +872,7 @@ def _markdown_analyses(r: Optional[dict]) -> list[str]:
         p = r.get(k) or {}
         if p.get("prevues"):
             ligne = (f"- Respect du plan ({lab}) : {p['realisees']}/{p['prevues']} séances réalisées"
-                     f" ({p['taux']} %), {p['sautees']} sautée(s), {p['manquees']} non faite(s)")
+                     f" ({p['taux']} %), sautées : {p['sautees']}, non faites : {p['manquees']}")
             if p.get("ecart_duree_pct") is not None:
                 ligne += f", durée réelle {p['ecart_duree_pct']:+d} % vs prévu"
             if p.get("nb_rpe"):

@@ -18,15 +18,17 @@ export const sportInfo = (s) => SPORTS[s] ?? SPORTS.autre;
 
 export const SOURCES = {
   manuel: "Saisie", strava: "Strava", apple_sante: "Apple Santé", fichier: "Fichier", programme: "Programme EPC",
+  intervals: "Intervals", suunto: "Suunto", coros: "COROS",
 };
 
+// Un seul style de durée partout : « 1 h 48 », « 26 min 08 », « 45 min » (espaces insécables)
 export function fmtDuree(sec) {
   if (sec == null) return "—";
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
-  if (h) return `${h}h${String(m).padStart(2, "0")}`;
+  if (h) return `${h} h ${String(m).padStart(2, "0")}`;
   const s = Math.round(sec % 60);
-  return s ? `${m}min${String(s).padStart(2, "0")}` : `${m} min`;
+  return s ? `${m} min ${String(s).padStart(2, "0")}` : `${m} min`;
 }
 
 export function fmtAllureSec(secKm) {
@@ -53,7 +55,7 @@ export function fmtDate(iso, opts = { day: "numeric", month: "short", year: "num
 export function fmtDateHeure(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return `${d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" })} · ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${d.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) })} · ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 // "1:23:45", "83:20", "45" (minutes) → secondes
@@ -82,6 +84,16 @@ export function nombre(v, dec = 1) {
   if (v == null) return "—";
   return Number(v).toLocaleString("fr-FR", { maximumFractionDigits: dec });
 }
+
+// « 1 séance », « 3 séances », « 2 trajets vélo » : jamais de « (s) » à l'écran
+export function pluriel(n, mot, mots = `${mot}s`) {
+  return `${nombre(n, 0)}\u00a0${Math.abs(n) >= 2 ? mots : mot}`;
+}
+
+// Le bon verbe selon l'appareil : on touche un écran, on clique avec une souris
+const TACTILE = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+export const APPUIE = TACTILE ? "Touche" : "Clique sur";
+export const appuie = APPUIE.toLowerCase();
 
 // Classes de style partagées (composants définis dans index.css)
 export const inputCls = "champ";

@@ -5,7 +5,7 @@ import { useAuth } from "../AuthContext";
 import { STYLE, Bascule, ajouterLimites, chargerMaplibre, fondLimites, controleRotation, tournerALaSouris } from "./CarteTrace";
 import { cadresTraces, calculerPassages, decoderTraces, tracesPassantPar, traitTroncon, tronconClique } from "../passages";
 import { getActivite } from "../api";
-import { sportInfo } from "../carnet";
+import { sportInfo, appuie } from "../carnet";
 import FicheActivite from "./FicheActivite";
 import { MenuChoix } from "./Menu";
 
@@ -515,7 +515,7 @@ export default function CartePassages({ annee: fixe } = {}) {
       {data && (
         <p className="px-1 text-[12px] text-label-2 chiffres">
           {data.nb_traces} sortie{data.nb_traces > 1 ? "s" : ""} · {data.km.toLocaleString("fr-FR")} km · jusqu'à {data.max} passages au même endroit
-          {!seances && " · touche un tracé pour voir les séances passées par là"}
+          {!seances && ` · ${appuie} un tracé pour voir les séances passées par là`}
         </p>
       )}
     </div>

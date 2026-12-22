@@ -36,9 +36,9 @@ CV_ELEVE = 1.3          # variabilité jugée élevée au-delà de 130 % de l'ha
 MESSAGES_VFC = {
     ("dans", False): "Stable et dans ta plage : tu assimiles bien la charge.",
     ("dans", True): "Moyenne normale mais valeurs en dents de scie : ton corps encaisse quelque chose "
-                    "(charge, stress, sommeil). À surveiller quelques jours.",
-    ("sous", False): "Moyenne 7 jours sous ta plage : fatigue installée, pas un simple mauvais matin. Allège quelques jours.",
-    ("sous", True): "Moyenne 7 jours sous ta plage et valeurs instables : fatigue installée. Allège et dors.",
+                    "(charge, stress, sommeil).",
+    ("sous", False): "Moyenne 7 jours sous ta plage : l'écart dure, ce n'est pas un seul mauvais matin.",
+    ("sous", True): "Moyenne 7 jours sous ta plage et valeurs instables : l'écart dure et varie d'un jour à l'autre.",
     ("dessus", False): "Au-dessus de ta plage et stable : bonne fraîcheur.",
     ("dessus", True): "Au-dessus de ta plage mais irrégulière : à confirmer sur quelques jours.",
 }
@@ -311,7 +311,7 @@ def temps_recuperation(jours: dict[date, dict], scores: dict[date, Optional[floa
         message = "Tes mesures reviennent dans ta normale dès le lendemain, quel que soit le type de séance."
     else:
         message = (f"C'est après « {lent['label'].lower()} » que tu mets le plus de temps à revenir dans ta normale : "
-                   f"{str(lent['moyenne']).replace('.', ',')} jour(s) en moyenne. Garde au moins ce délai avant la prochaine séance dure.")
+                   f"{str(lent['moyenne']).replace('.', ',')} {'jours' if lent['moyenne'] >= 2 else 'jour'} en moyenne.")
     return {"types": types, "message": message}
 
 

@@ -13,7 +13,7 @@ import {
   getDouleurs, creerDouleur, modifierDouleur, releverDouleur, supprimerDouleur,
   getMarqueurs, basculerMarqueur,
 } from "../api";
-import { fmtDate } from "../carnet";
+import { fmtDate, APPUIE } from "../carnet";
 
 const court = (iso) => fmtDate(iso, { day: "numeric", month: "short" });
 const NEUTRE = "rgb(var(--fill) / 0.22)";
@@ -309,7 +309,7 @@ export function JournalDouleurs() {
               <span key={l} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{ background: couleurIntensite(i) }} />{l}</span>
             ))}
           </div>
-          <p className="text-[12px] text-label-3 text-center mt-2">Touche une zone pour signaler ou suivre une douleur.</p>
+          <p className="text-[12px] text-label-3 text-center mt-2">{APPUIE} une zone pour signaler ou suivre une douleur.</p>
         </Card>
         <div className="space-y-3 min-w-0">
           <Card pad={false} title={enCours.length ? `En cours (${enCours.length})` : "En cours"}

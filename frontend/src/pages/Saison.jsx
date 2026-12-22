@@ -5,10 +5,10 @@ import clsx from "clsx";
 import Page from "../components/Page";
 import Card from "../components/Card";
 import { Section, Chevron } from "../components/ui";
-import { Legende } from "../components/graphiques";
+import { Legende, GRIS } from "../components/graphiques";
 import { PastilleTon } from "./Alertes";
 import { getSaison } from "../api";
-import { fmtDate, nombre, fmtDistance } from "../carnet";
+import { fmtDate, nombre, fmtDistance, APPUIE } from "../carnet";
 
 // Vue de la saison : les semaines jusqu'à la course, découpées en phases,
 // avec la charge réalisée contre la charge prévue et les semaines allégées.
@@ -219,11 +219,11 @@ export default function Saison() {
               <Frise semaines={semaines} phases={data.phases} choisie={lundi} onChoisir={setChoisie} />
               <div className="mt-3">
                 <Legende items={[
-                  { label: "Charge réalisée", couleur: COULEURS[data.phase.cle] },
-                  { label: "Charge prévue", couleur: `color-mix(in srgb, ${COULEURS[data.phase.cle]} 35%, transparent)` },
+                  { label: "Charge réalisée", couleur: GRIS },
+                  { label: "Charge prévue", couleur: `color-mix(in srgb, ${GRIS} 35%, transparent)` },
                   { label: "Forme (CTL)", couleur: "currentColor", ligne: true },
                 ]} />
-                <p className="mt-1.5 text-[12px] leading-4 text-label-2">↓ semaine allégée · ● semaine en cours · 🏁 course. Touche une semaine pour son détail.</p>
+                <p className="mt-1.5 text-[12px] leading-4 text-label-2">La couleur des barres est celle de la phase. ↓ semaine allégée · ● semaine en cours · 🏁 course. {APPUIE} une semaine pour son détail.</p>
               </div>
               {sem && (
                 <div className="mt-4 pt-4 border-t-[0.5px] border-separateur">

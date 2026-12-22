@@ -52,7 +52,7 @@ PHASES = {
     "affutage": ("Affûtage", "Volume réduit de 30 à 50 %, un peu d'intensité gardée : "
                              "tu arrives frais sans perdre la forme."),
     "course": ("Course", "Semaine de la course : deux ou trois footings courts, du sommeil, rien de nouveau."),
-    "recuperation": ("Récupération", "Après la course : une à deux semaines faciles avant de relancer."),
+    "recuperation": ("Récupération", "Après la course : une à deux semaines faciles."),
     "entretien": ("Entretien", "Pas de course en vue : régularité, variété, et une semaine allégée de temps en temps."),
 }
 
@@ -199,18 +199,18 @@ def saison(db: Session, user: Utilisateur, auj: Optional[date] = None) -> dict:
     courante = next((s for s in semaines if s["courante"]), None)
     if pleines >= DECHARGE_TOUTES_LES and actuelle in ("base", "specifique", "entretien") \
             and not (courante and courante["decharge"]):
-        conseils.append({"ton": "attention", "titre": "Semaine allégée à prévoir",
-                         "texte": f"{pleines} semaines pleines d'affilée sans décharge : réduis le volume d'un tiers "
-                                  "cette semaine ou la suivante, en gardant une séance un peu vive."})
+        conseils.append({"ton": "attention", "titre": "Aucune semaine allégée récemment",
+                         "texte": f"{pleines} semaines pleines d'affilée sans semaine allégée. "
+                                  "Repère courant : une toutes les 3 à 4 semaines."})
     if courante and moy4 and courante["charge_prevue"] and courante["charge_prevue"] > moy4 * 1.3 \
             and actuelle != "course":
         conseils.append({"ton": "attention", "titre": "Semaine prévue chargée",
                          "texte": f"Charge prévue {courante['charge_prevue']} contre {moy4} en moyenne sur 4 semaines "
-                                  f"(+{round((courante['charge_prevue'] / moy4 - 1) * 100)} %) : au-delà de 30 % de hausse, "
-                                  "retire ou raccourcis une séance."})
+                                  f"(+{round((courante['charge_prevue'] / moy4 - 1) * 100)} %). "
+                                  "Signalé au-delà de 30 % de hausse."})
     if cible and actuelle == "affutage":
         conseils.append({"ton": "info", "titre": "Affûtage en cours",
-                         "texte": "Le travail est fait : moins de volume, des rappels d'allure courts, et du sommeil."})
+                         "texte": "Le volume prévu baisse jusqu'à la course."})
     if not cible:
         conseils.append({"ton": "info", "titre": "Aucune course en vue",
                          "texte": "Ajoute un objectif de course pour découper la saison en base, spécifique et affûtage."})
@@ -235,25 +235,22 @@ def saison(db: Session, user: Utilisateur, auj: Optional[date] = None) -> dict:
 # Centre d'alertes
 # ---------------------------------------------------------------------------
 
-# Quoi faire, par identifiant de constat (voir essentiel_service)
-ACTIONS = {
-    "forme": "Remplace les deux prochaines séances dures par de l'endurance facile ou du repos, "
-             "puis reprends quand la fraîcheur repasse au-dessus de −10.",
-    "rampe": "Garde le même volume la semaine prochaine au lieu de l'augmenter : "
-             "la hausse se digère avant d'en ajouter.",
-    "monotonie": "Rends les jours faciles vraiment faciles et place un jour de repos complet : "
-                 "c'est le contraste qui fait progresser.",
-    "intensite": "Passe les footings en Z1–Z2 (tu dois pouvoir parler) et limite-toi à deux séances dures par semaine.",
-    "recup": "Aujourd'hui : endurance facile ou repos. Si la VFC reste basse trois matins, allège toute la semaine.",
-    "nuit": "Surveille les signes de maladie (gorge, courbatures inhabituelles) et évite l'intensité aujourd'hui.",
-    "dette": "Avance le coucher de 30 minutes pendant une semaine plutôt que de compter sur une grasse matinée.",
-    "regularite": "Fixe une heure de coucher à ± 30 minutes, week-end compris.",
-    "vc": "Replace une séance au seuil par semaine pendant un mois, puis refais un effort de 10 à 20 minutes à fond.",
-    "ef": "Vérifie d'abord le sommeil et la chaleur ; si la baisse dure, ajoute du volume en endurance facile.",
-    "dplus": "Stabilise le dénivelé deux semaines et ajoute du renforcement des mollets (montées sur pointes).",
-    "plan": "Retire une séance du plan plutôt que d'en manquer une sur trois : un plan tenu vaut mieux qu'un plan ambitieux.",
-    "vma_test": "Planifie un test (demi-Cooper ou 5 minutes à fond) depuis Analyses → Capacités → Tests.",
-    "sortie_longue": "Place une sortie longue ce week-end, à allure facile ; reprends à 80 % de ta dernière durée.",
+# Repère chiffré de chaque constat (voir essentiel_service) : ce qui le déclenche, jamais une consigne d'entraînement
+REPERES = {
+    "forme": "Fraîcheur = forme de fond − fatigue. Le constat disparaît quand elle revient dans sa plage habituelle.",
+    "rampe": "Signalé quand la forme de fond monte de plus de 10 % en 7 jours.",
+    "monotonie": "Monotonie = charge moyenne des 7 jours ÷ sa variation d'un jour à l'autre.",
+    "intensite": "Signalé quand plus de 30 % du temps des 4 dernières semaines est au-dessus de l'endurance.",
+    "recup": "VFC et FC de repos comparées à ta propre plage habituelle.",
+    "nuit": "Respiration et oxygénation comparées à tes nuits habituelles. Ce n'est pas un diagnostic.",
+    "dette": "Signalé à partir de 5 h de sommeil manquantes sur 14 nuits.",
+    "regularite": "Signalé quand l'heure de coucher varie d'une heure ou plus.",
+    "vc": "Comparée à la même période de l'an passé ; elle dépend des efforts à fond réellement courus.",
+    "ef": "Signalé à partir de 3 % de baisse. La chaleur et le relief la font aussi varier.",
+    "dplus": "Signalé quand le dénivelé de 4 semaines dépasse de plus de 50 % celui des 4 précédentes.",
+    "plan": "Signalé sous 70 % de séances prévues réalisées sur 4 semaines.",
+    "vma_test": "Signalé quand le dernier test a plus de 4 mois. Les tests sont dans Analyses → Capacités.",
+    "sortie_longue": "Signalé après 21 jours sans sortie à pied de 75 minutes ou plus.",
 }
 
 LONGUE_MIN = 75          # minutes : seuil d'une sortie longue à pied
@@ -274,7 +271,7 @@ def _alerte_sortie_longue(db: Session, user: Utilisateur, auj: date) -> Optional
         return None
     return {"id": "sortie_longue", "ton": "attention", "titre": "Pas de sortie longue récente",
             "texte": f"Ta dernière sortie de plus de {LONGUE_MIN} minutes à pied remonte à {ecart} jours "
-                     f"({ecart // 7} semaines) : l'endurance longue se perd en premier.",
+                     f"({ecart // 7} semaines).",
             "onglet": None, "ancre": None, "lien": "/plan"}
 
 
@@ -294,10 +291,7 @@ def alertes(db: Session, user: Utilisateur, auj: Optional[date] = None) -> dict:
     if longue:
         out.append(longue)
     for c in out:
-        c["action"] = ACTIONS.get(c["id"])
-        if c["id"] == "forme" and c["ton"] != "alerte":
-            c["action"] = ("Hors affûtage ou repos voulu, relance : remets une sortie longue et une séance soutenue "
-                           "cette semaine, puis remonte le volume de 10 % par semaine.")
+        c["repere"] = REPERES.get(c["id"])
     ordre = {"alerte": 0, "attention": 1}
     out.sort(key=lambda c: ordre[c["ton"]])
     return {

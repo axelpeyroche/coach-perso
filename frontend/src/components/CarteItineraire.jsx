@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bascule, ajouterLimites, chargerMaplibre, fondLimites, controleRotation, tournerALaSouris } from "./CarteTrace";
-import { nombre } from "../carnet";
+import { nombre, APPUIE } from "../carnet";
 import * as T from "../pages/itineraireTrace";
 import { TERRAINS } from "./ProfilAltitude";
 
@@ -79,7 +79,7 @@ ${pts}
 
 // Enregistre un vrai .gpx : sur iPhone il arrive dans Fichiers, d'où on l'ouvre dans WorkOutDoors
 export function telecharger(r, sport, boucle) {
-  const titre = r.nom ?? `${boucle ? "Boucle" : "Parcours"} ${nomSport(sport).toLowerCase()} ${km(r.distance_km)} km ${r.dplus_m} m D+`;
+  const titre = r.nom ?? `${boucle ? "Boucle" : "Parcours"} ${nomSport(sport).toLowerCase()} ${km(r.distance_km)} km ${nombre(r.dplus_m, 0)} m D+`;
   const base = r.nom
     ? r.nom.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase().slice(0, 60)
     : `carnet-${sport}-${String(r.distance_km).replace(".", ",")}km-${r.dplus_m}m`;
@@ -454,7 +454,7 @@ export function Carte({ propositions, choisie, onChoisir, depart, arrivee, point
       </div>
       {pointage && (
         <p className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/65 backdrop-blur px-3 py-1.5 text-[13px] font-semibold text-white whitespace-nowrap">
-          Touche la carte pour placer {pointage === "depart" ? "le départ" : "l'arrivée"}
+          {APPUIE} la carte pour placer {pointage === "depart" ? "le départ" : "l'arrivée"}
         </p>
       )}
       {edition?.attente && (

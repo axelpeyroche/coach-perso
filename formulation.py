@@ -19,15 +19,11 @@ from deps import est_admin
 
 REMPLACEMENTS: list[tuple[str, str]] = [
     ("Signes de maladie possible", "FC de repos inhabituelle"),
-    ("possible infection ou grosse fatigue, allège",
-     "allège, et parles-en à un professionnel de santé si ça continue"),
-    ("guette les signes (gorge, fièvre) et reste prudent", "reste prudent aujourd'hui"),
-    ("Surveille les signes de maladie (gorge, courbatures inhabituelles) et évite l'intensité aujourd'hui.",
-     "Évite l'intensité aujourd'hui ; si ça dure plusieurs jours, parles-en à un professionnel de santé."),
     ("fatigue, stress ou maladie qui couve", "fatigue, stress ou récupération incomplète"),
     ("fatigue, chaleur, alcool ou maladie qui couve", "fatigue, chaleur, alcool ou récupération incomplète"),
     ("fatigue, stress ou maladie", "fatigue, stress ou récupération incomplète"),
-    ("Surcharge : risque de blessure, allège", "Surcharge : allège"),
+    ("Surcharge : risque de blessure accru", "Surcharge"),
+    ("le risque de blessure augmente", "la charge grimpe vite"),
     ("exposent au surmenage et aux maladies", "exposent à la fatigue"),
 ]
 

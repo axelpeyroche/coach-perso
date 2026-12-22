@@ -197,7 +197,7 @@ def _phrase(type_: str, t: dict, moy: Optional[dict], som: Optional[dict], en_co
             ref += " à la même date"
         if r >= 1.3:
             bouts.append(f"{nom.capitalize()} nettement plus chargé{'e' if type_ == 'semaine' else ''} que {ref} "
-                         f"(+{pct} % de charge) : surveille la récupération.")
+                         f"(+{pct} % de charge).")
         elif r >= 1.1:
             bouts.append(f"Charge en hausse de {pct} % par rapport à {ref}.")
         elif r <= 0.7:
