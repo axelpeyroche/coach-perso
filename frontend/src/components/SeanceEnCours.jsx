@@ -6,7 +6,11 @@ import { modifierPrevue } from "../api";
 import { useVerrouDefilement } from "../navigation";
 import { construireSeance, prescription, fmtChrono, DIFFICULTES } from "../seanceGuidee";
 import { Pictogramme, tracesExercice, usePictogrammes } from "../pictogrammes";
-import { debloquerSon, bipCourt, bipLong, couperSon, lancerDecompteSon, prechargerSon } from "../son";
+import { annoncer, annoncesActives, annulerDecompte, debloquerSon, prechargerSon, programmerDecompte, reglerAnnonces, taireAnnonce } from "../son";
+import {
+  annonces, CHANGEMENT_S, dureeSeance, echeance, minutesFinies, minuteurEnCours, minutesEmom, nomParle, passages,
+  reprendre, retirerAbsence, suspendre,
+} from "../minuteurs";
 import BandeauSpotify, { useSpotify } from "./BandeauSpotify";
 import LecteurMouvement from "./LecteurMouvement";
 import { animationExercice, useAnimations } from "../animations";
@@ -232,31 +236,67 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   mouvementRef.current = mouvement;
   const pictos = useMemo(() => exercices.map((e) => tracesExercice(e.nom, catalogue)), [exercices, catalogue]);
 
-  const [etat, setEtat] = useState(() => lire(s.id, etapes.length) ?? {
-    v: 1, n: etapes.length, idx: 0, debut: Date.now(),
-    minuteurFin: null, minuteurTotal: null, decompteFin: null, emomDebut: null, ex: {},
+  const [etat, setEtat] = useState(() => {
+    const st = lire(s.id, etapes.length);
+    if (!st) {
+      return { v: 1, n: etapes.length, idx: 0, debut: Date.now(), absent: 0, pause: null, fin: null,
+        minuteurFin: null, minuteurTotal: null, decompteFin: null, emomDebut: null, amrapDebut: null, cote: 0, ex: {} };
+    }
+    // Quittée pendant un minuteur : l'écran « En pause » attend un toucher ; sinon la séance reprend directement
+    const et = etapes[st.idx] ?? etapes[etapes.length - 1];
+    if (st.pause) return minuteurEnCours(st) ? st : reprendre(st, et, Date.now());
+    return retirerAbsence(st, et, exercices[et.k], st.vu, Date.now());
   });
-  const [now, setNow] = useState(Date.now());
+  const [horloge, setNow] = useState(Date.now());
+  const now = etat.pause ?? horloge;
   const [menu, setMenu] = useState(false);
+  const [arret, setArret] = useState(false); // confirmation « Arrêter l'EMOM »
+  const [voixActive, setVoixActive] = useState(annoncesActives);
   // Fenêtre des exercices du bloc suivant, ouverte depuis l'encart « Ensuite » pendant un repos
   const [blocVu, setBlocVu] = useState(false);
   const blocVuRef = useRef(false);
   blocVuRef.current = blocVu;
+  const arretRef = useRef(false);
+  arretRef.current = arret;
+  const [notesOuvertes, setNotesOuvertes] = useState({}); // EMOM en alternance : exercices dont le champ texte est déplié
   const glisse = useRef(null);
   const [decale, setDecale] = useState(0);
   const [goJusqua, setGoJusqua] = useState(0);
-  const dernierBip = useRef(null);
+  const etatRef = useRef(etat);
+  etatRef.current = etat;
+  const terminee = useRef(false); // enregistrée ou abandonnée : plus rien à garder
   const sp = useSpotify();
   const musique = <BandeauSpotify sp={sp} />;
 
-  useEffect(() => { ecrire(s.id, etat); }, [s.id, etat]);
+  useEffect(() => { if (!terminee.current) ecrire(s.id, { ...etat, vu: Date.now() }); }, [s.id, etat]);
   // Fin du repos (ou repos passé) : la fenêtre se ferme
-  useEffect(() => { setBlocVu(false); setDecale(0); }, [etat.idx]);
+  useEffect(() => { setBlocVu(false); setDecale(0); setArret(false); }, [etat.idx]);
   useEffect(() => {
     prechargerSon();
-    const t = setInterval(() => setNow(Date.now()), 200);
-    return () => { clearInterval(t); couperSon(); };
-  }, []);
+    let avant = Date.now();
+    let garde = avant;
+    const battre = () => {
+      const t = Date.now();
+      if (t - avant > 60000) {
+        // téléphone verrouillé ou page en veille : une longue absence ne compte pas dans la durée
+        const depuis = avant;
+        setEtat((st) => { const et = etapes[st.idx]; return et ? retirerAbsence(st, et, exercices[et.k], depuis, t) : st; });
+      }
+      avant = t;
+      if (t - garde > 5000) { garde = t; if (!terminee.current) ecrire(s.id, { ...etatRef.current, vu: t }); }
+      setNow(t);
+    };
+    const minuterie = setInterval(battre, 200);
+    document.addEventListener("visibilitychange", battre);
+    return () => {
+      clearInterval(minuterie);
+      document.removeEventListener("visibilitychange", battre);
+      annulerDecompte();
+      taireAnnonce();
+      // Écran fermé, quel que soit le chemin (menu, retour du navigateur) : les minuteurs s'arrêtent là
+      if (!terminee.current) ecrire(s.id, suspendre(etatRef.current, Date.now()));
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const etape = etapes[etat.idx] ?? etapes[etapes.length - 1];
   const k = etape.k;
@@ -273,7 +313,9 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
       ...st, idx: Math.min(idx, etapes.length - 1), ex: exS,
       minuteurFin: et.type === "repos" ? t + et.duree * 1000 : null,
       minuteurTotal: et.type === "repos" ? et.duree : null,
-      decompteFin: null, emomDebut: null, amrapDebut: null,
+      decompteFin: null, emomDebut: null, amrapDebut: null, cote: 0,
+      // La durée de la séance s'arrête ici, pas au moment d'appuyer sur « Enregistrer »
+      fin: et.type === "fin" ? st.fin ?? t : null,
     };
   }
   const suivant = () => setEtat((st) => aller(st, st.idx + 1));
@@ -282,21 +324,23 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
   function validerSerie(i) {
     setEtat((st) => aller(st, st.idx + 1, { ...st.ex, [k]: { ...st.ex[k], series_faites: i } }));
   }
-  // EMOM en alternance : l'exercice (ou le repos, null) de la minute `m`, comptée à partir de 0
-  const tourDe = (et, m) => et.rotation[m % et.rotation.length];
-  const minutesEmom = etape.type === "emom" ? etape.minutes ?? ex.series : 0;
-  function finEmom(faites) {
-    setEtat((st) => {
-      const exS = { ...st.ex };
-      if (etape.rotation) {
-        etape.ks.forEach((i) => {
-          let n = 0;
-          for (let m = 0; m < faites; m += 1) if (tourDe(etape, m) === i) n += 1;
-          exS[i] = { ...exS[i], series_faites: n };
-        });
-      } else exS[k] = { ...exS[k], series_faites: faites };
-      return aller(st, st.idx + 1, exS);
+  // Série par côté : terminer le premier côté mène au second, pas au repos
+  const terminerSerie = () => (ex.cotes === 2 && etat.minuteurFin && !etat.cote ? changerCote(true) : validerSerie(etape.i));
+  // `faites` : minutes allées jusqu'au bout. Un exercice de l'alternance jamais atteint est « passé ».
+  const noterEmom = (exS, faites) => {
+    (etape.rotation ? etape.ks : [k]).forEach((i) => {
+      const n = passages(etape, i, faites);
+      exS[i] = { ...exS[i], series_faites: n, passe: n === 0, arrete: n > 0 && n < exercices[i].series };
     });
+    return exS;
+  };
+  const finEmom = (faites) => setEtat((st) => aller(st, st.idx + 1, noterEmom({ ...st.ex }, faites)));
+  // Arrêt demandé et confirmé : la minute en cours ne compte pas ; avant la fin de la première, retour au départ
+  function arreterEmom() {
+    setArret(false);
+    const faites = minutesFinies(etat, etape, ex, Date.now());
+    if (faites) finEmom(faites);
+    else setEtat((st) => ({ ...st, emomDebut: null, decompteFin: null }));
   }
   // Un circuit AMRAP couvre plusieurs exercices : ils se terminent ensemble
   const blocDe = (et) => et.ks ?? [et.k];
@@ -313,86 +357,141 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     setEtat((st) => aller(st, st.idx + 1, { ...st.ex, [k]: { ...st.ex[k], amrap_fin: Date.now() } }));
   }
   const majTours = (d) => setEtat((st) => ({ ...st, ex: { ...st.ex, [k]: { ...st.ex[k], tours: Math.max(0, (st.ex[k]?.tours ?? 0) + d) } } }));
+  // Séries déjà faites sur l'exercice en cours (minutes d'un EMOM, tours d'un AMRAP)
+  const seriesFaites = () => (etape.type === "emom" ? minutesFinies(etat, etape, ex, Date.now())
+    : etape.type === "amrap" || etape.amrap ? suivi.tours ?? 0 : suivi.series_faites ?? 0);
+  // « Passer » : ce qui est fait est gardé (« arrêté après 2 séries ») et peut être noté ; sans rien de fait, l'exercice est « passé »
   function passerExercice() {
     setMenu(false);
+    const faites = seriesFaites();
+    const t = Date.now();
+    if (etape.type === "emom" && faites) { finEmom(faites); return; }
+    if (etape.type === "ressenti") { finExercice(); return; }
+    if (etape.type === "amrap" && etat.amrapDebut) { finAmrap(); return; } // les tours faits se notent
     setEtat((st) => {
-      const dernierDuBloc = Math.max(...blocDe(etape));
-      const prochaine = etapes.findIndex((et, i) => i > st.idx && (et.k == null || et.k > dernierDuBloc));
       const exS = { ...st.ex };
-      blocDe(etape).forEach((i) => { exS[i] = { ...exS[i], passe: true, fin: Date.now() }; });
+      const bloc = blocDe(etape.avantEmom ? etapes[st.idx + 1] : etape);
+      if (faites) {
+        bloc.forEach((i) => { exS[i] = { ...exS[i], arrete: faites < exercices[i].series }; });
+        const note = etapes.findIndex((et, i) => i > st.idx && et.type === "ressenti" && et.k === k);
+        if (note > 0) return aller(st, note, exS);
+        bloc.forEach((i) => { exS[i] = { ...exS[i], fin: t }; });
+        return aller(st, st.idx + 1, exS);
+      }
+      const dernierDuBloc = Math.max(...bloc);
+      const prochaine = etapes.findIndex((et, i) => i > st.idx && (et.k == null || et.k > dernierDuBloc));
+      bloc.forEach((i) => { exS[i] = { ...exS[i], passe: true, fin: t }; });
       return aller(st, prochaine < 0 ? etapes.length - 1 : prochaine, exS);
     });
   }
-  // Le décompte sonore part dans le geste lui-même, d'un bloc (sinon « trois » pouvait tomber en bip, puis les mots un à un)
-  const lancerDecompte = () => { lancerDecompteSon("go"); setEtat((st) => ({ ...st, decompteFin: Date.now() + 3000 })); };
-  const ajouter15 = () => couperSon() || setEtat((st) => ({ ...st, minuteurFin: st.minuteurFin + 15000, minuteurTotal: st.minuteurTotal + 15 }));
 
-  // Bips et fins de minuteur
-  const bipUneFois = (c) => { if (dernierBip.current !== c) { dernierBip.current = c; return true; } return false; };
+  // Décompte lancé au doigt : le son part dans le geste lui-même, calé sur la même échéance que l'écran
+  const lancerDecompte = () => {
+    const fin = Date.now() + 3000;
+    programmerDecompte(fin, "go");
+    setNow(Date.now());
+    setEtat((st) => ({ ...st, decompteFin: fin }));
+  };
+  const ajouter15 = () => setEtat((st) => (st.minuteurFin ? { ...st, minuteurFin: st.minuteurFin + 15000, minuteurTotal: st.minuteurTotal + 15 } : st));
+  const reprendrePause = () => { setNow(Date.now()); setEtat((st) => reprendre(st, etape, Date.now())); };
+
+  // Une seule échéance à la fois ; le son est programmé dessus, et coupé dès qu'elle change
+  const ech = echeance(etat, etape, ex, now);
+  const echFin = ech?.fin ?? null;
+  const echMot = ech?.mot ?? null;
   useEffect(() => {
-    if (etat.decompteFin) {
-      const r = Math.ceil((etat.decompteFin - now) / 1000);
-      if (r <= 0) {
-        bipLong("go");
-        setGoJusqua(Date.now() + 700);
-        setEtat((st) => (etape.type === "emom"
-          ? { ...st, decompteFin: null, emomDebut: st.decompteFin }
-          : etape.type === "amrap"
-            ? { ...st, decompteFin: null, amrapDebut: st.decompteFin }
-            : { ...st, decompteFin: null, minuteurFin: st.decompteFin + ex.duree * 1000, minuteurTotal: ex.duree }));
-      } else if (r <= 3 && bipUneFois(`d${etat.decompteFin}-${r}`)) bipCourt(r, "go", etat.decompteFin - now);
-    } else if (etat.minuteurFin) {
-      const r = Math.ceil((etat.minuteurFin - now) / 1000);
-      // fin du repos → on repart ; fin d'un exercice chronométré → repos ;
-      // fin de la pause avant un EMOM : simple bip (l'EMOM a son propre décompte avec « go »)
-      const motFin = etape.type !== "repos" ? "repos" : etape.avantEmom ? "bip" : "go";
-      if (r <= 0) {
-        if (bipUneFois(`f${etat.minuteurFin}`)) {
-          bipLong(motFin);
-          if (etape.type === "repos") suivant();
-          else if (etape.type === "serie") validerSerie(etape.i);
-        }
-      } else if (r <= 3 && bipUneFois(`m${etat.minuteurFin}-${r}`)) bipCourt(r, motFin, etat.minuteurFin - now);
-    } else if (etape.type === "emom" && etat.emomDebut) {
-      const ecoule = now - etat.emomDebut;
-      if (ecoule >= minutesEmom * 60000) {
-        if (bipUneFois(`e-fin${etat.emomDebut}`)) { bipLong("repos"); finEmom(minutesEmom); }
-      } else {
-        const m = Math.floor(ecoule / 60000);
-        const r = Math.ceil((60000 - (ecoule % 60000)) / 1000);
-        // minute de repos d'un EMOM en alternance : « repos » au lieu de « go »
-        const mot = (mm) => (mm >= minutesEmom || (etape.rotation && tourDe(etape, mm) == null) ? "repos" : "go");
-        if (m > 0 && bipUneFois(`g${etat.emomDebut}-${m}`)) bipLong(mot(m));
-        else if (r <= 3 && bipUneFois(`e${etat.emomDebut}-${m}-${r}`)) bipCourt(r, mot(m + 1), 60000 - (ecoule % 60000));
-      }
-    } else if (etape.type === "amrap" && etat.amrapDebut) {
-      const total = etape.minutes * 60000;
-      const ecoule = now - etat.amrapDebut;
-      if (ecoule >= total) {
-        if (bipUneFois(`a-fin${etat.amrapDebut}`)) { bipLong("repos"); finAmrap(); }
-      } else {
-        const r = Math.ceil((total - ecoule) / 1000);
-        if (r <= 3 && bipUneFois(`a${etat.amrapDebut}-${r}`)) bipCourt(r, "repos", total - ecoule);
-      }
-    }
-  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!echFin) return undefined;
+    programmerDecompte(echFin, echMot);
+    // réveil pile à l'échéance, sans attendre le prochain battement de l'horloge
+    const t = setTimeout(() => setNow(Date.now()), Math.max(0, echFin - Date.now()) + 2);
+    return () => { clearTimeout(t); annulerDecompte(); };
+  }, [echFin, echMot]);
+
+  // Échéance atteinte : on passe à la suite (une seule fois : l'état ne porte plus ce minuteur ensuite)
+  useEffect(() => {
+    if (!ech || now < ech.fin || ech.type === "minute") return;
+    const aTemps = now - ech.fin < 1500;
+    if (ech.type === "decompte") {
+      if (aTemps) setGoJusqua(ech.fin + 700);
+      setEtat((st) => {
+        if (st.decompteFin !== ech.fin) return st;
+        const base = { ...st, decompteFin: null };
+        if (etape.type === "emom") return { ...base, emomDebut: ech.fin };
+        if (etape.type === "amrap") return { ...base, amrapDebut: ech.fin };
+        return { ...base, minuteurFin: ech.fin + ex.duree * 1000, minuteurTotal: ex.duree };
+      });
+    } else if (ech.type === "repos") {
+      setEtat((st) => {
+        if (st.minuteurFin !== ech.fin) return st;
+        const st2 = aller(st, st.idx + 1);
+        // Série chronométrée (planche…) : le « go » de la fin du repos la lance, sans second décompte
+        const et = etapes[st2.idx];
+        const e = et?.type === "serie" ? exercices[et.k] : null;
+        return aTemps && e?.duree ? { ...st2, minuteurFin: ech.fin + e.duree * 1000, minuteurTotal: e.duree } : st2;
+      });
+    } else if (ech.type === "serie") {
+      // Premier côté fini : quelques secondes pour changer, puis « 3, 2, 1, go » tout seul
+      if (ex.cotes === 2 && !etat.cote) { changerCote(aTemps); if (aTemps) annoncer("Change de côté"); }
+      else validerSerie(etape.i);
+    } else if (ech.type === "emom") finEmom(minutesEmom(etape, ex));
+    else if (ech.type === "amrap") finAmrap();
+  }, [now, etat]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changerCote = (auto) => setEtat((st) => ({ ...st, cote: 1, minuteurFin: null, minuteurTotal: null, decompteFin: auto ? Date.now() + CHANGEMENT_S * 1000 : null }));
+
+  // Annonces vocales de l'étape, chacune à son instant (abandonnée si la page dormait à ce moment-là)
+  useEffect(() => {
+    const minuteries = annonces(etat, etape, exercices, etapes[etat.idx + 1]).filter((x) => x.a > Date.now() + 200)
+      .map((x) => setTimeout(() => { if (Date.now() - x.a < 1500) annoncer(x.texte); }, x.a - Date.now()));
+    return () => minuteries.forEach(clearTimeout);
+  }, [etat.idx, etat.minuteurFin, etat.emomDebut, etat.amrapDebut, etat.pause, etat.decompteFin]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nouvel exercice : son nom ; repos passé à la main avant la dernière série : on le dit
+  const idxDit = useRef(null);
+  useEffect(() => {
+    if (idxDit.current === etat.idx || etat.pause) return;
+    const premiere = idxDit.current == null;
+    idxDit.current = etat.idx;
+    const apresRepos = etapes[etat.idx - 1]?.type === "repos";
+    if (etape.type === "serie" && etape.i === 1) annoncer(nomParle(ex.nom));
+    else if (etape.type === "serie" && etape.i === ex.series && !apresRepos) annoncer("Dernière série");
+    else if (etape.type === "emom") annoncer(etape.rotation ? `EMOM ${etape.minutes} minutes, en alternance` : `${nomParle(ex.nom)}. EMOM ${ex.series} minutes`);
+    else if (etape.type === "amrap") annoncer(`AMRAP ${etape.minutes} minutes`);
+    else if (etape.type === "fin" && !premiere) annoncer("Séance terminée");
+  }, [etat.idx, etat.pause]); // eslint-disable-line react-hooks/exhaustive-deps
+  const passerRepos = () => {
+    suivant();
+    const et = etapes[etat.idx + 1];
+    if (et?.type === "serie" && et.i > 1 && et.i === exercices[et.k].series) annoncer("Dernière série");
+  };
 
   const enregistrer = useMutation({
     mutationFn: () => {
-      const fin = Date.now();
+      const fin = etat.fin ?? Date.now();
+      // Début et durée d'un bloc. Dans un EMOM en alternance, chaque exercice en prend une part égale :
+      // sinon le premier porterait toute la durée, et l'effort estimé avec.
+      const temps = (i) => {
+        const ks = etapes.find((et) => et.type === "emom" && et.ks?.includes(i))?.ks;
+        const x = etat.ex[ks ? ks[0] : i] || {};
+        if (!x.debut) return { debut_s: null, duree_s: null };
+        const n = ks?.length ?? 1;
+        const d = x.fin ? Math.max(0, x.fin - x.debut - (x.absent ?? 0)) / 1000 / n : null;
+        return {
+          debut_s: Math.max(0, Math.round((x.debut - etat.debut) / 1000 + (ks ? ks.indexOf(i) : 0) * (d ?? 0))),
+          duree_s: d == null ? null : Math.round(d),
+        };
+      };
       const deroule = {
         debut: new Date(etat.debut).toISOString(),
         fin: new Date(fin).toISOString(),
-        duree_s: Math.round((fin - etat.debut) / 1000),
+        duree_s: Math.round(dureeSeance(etat, fin) / 1000),
         exercices: exercices.map((e, i) => {
           const x = etat.ex[i] || {};
           return {
             numero: e.numero, nom: e.nom, emom: e.emom || !!e.tournant, prescription: prescription(e), reps: e.reps ?? null, charge: e.charge,
             series_prevues: e.series, series_faites: x.series_faites ?? 0, passe: !!x.passe,
+            ...(x.arrete ? { arrete: true } : {}),
             difficulte: x.difficulte ?? null, ressenti: (x.ressenti || "").trim() || null,
-            duree_s: x.debut && x.fin ? Math.round((x.fin - x.debut) / 1000) : null,
-            // Départ du bloc depuis le début de la séance : sert à lire la fréquence cardiaque de ce bloc-là
-            debut_s: x.debut ? Math.max(0, Math.round((x.debut - etat.debut) / 1000)) : null,
+            // Durée et départ du bloc depuis le début de la séance : sert à lire la fréquence cardiaque de ce bloc-là
+            ...temps(i),
             ...(e.amrap ? { amrap_min: e.amrap } : {}),
             ...(e.max && x.reps_faites != null && x.reps_faites !== "" ? { reps_faites: Number(x.reps_faites) } : {}),
           };
@@ -412,16 +511,18 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
       if (etat.effort) deroule.effort_global = etat.effort;
       return modifierPrevue(s.id, { deroule });
     },
-    onSuccess: () => { effacer(s.id); onEnregistree(); },
+    onSuccess: () => { terminee.current = true; effacer(s.id); onEnregistree(); },
   });
 
   // Action principale (Espace / Entrée au clavier)
   let principale = null;
-  if (etape.type === "echauffement") principale = suivant;
-  else if (etape.type === "serie") principale = ex.duree && !etat.minuteurFin ? (etat.decompteFin ? null : lancerDecompte) : () => validerSerie(etape.i);
+  if (etat.pause) principale = reprendrePause;
+  else if (menu || arret) principale = null;
+  else if (etape.type === "echauffement") principale = suivant;
+  else if (etape.type === "serie") principale = ex.duree && !etat.minuteurFin ? (etat.decompteFin ? null : lancerDecompte) : terminerSerie;
   else if (etape.type === "emom") principale = etat.emomDebut || etat.decompteFin ? null : lancerDecompte;
   else if (etape.type === "amrap") principale = etat.decompteFin || etat.amrapDebut ? null : lancerDecompte;
-  else if (etape.type === "repos") principale = suivant;
+  else if (etape.type === "repos") principale = passerRepos;
   else if (etape.type === "ressenti") principale = finExercice;
   else if (etape.type === "fin") principale = enregistrer.isPending ? null : () => enregistrer.mutate();
   const spDeplie = useRef(false);
@@ -435,16 +536,17 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         ev.stopPropagation();
         if (mouvementRef.current != null) setMouvement(null);
         else if (blocVuRef.current) setBlocVu(false);
+        else if (arretRef.current) setArret(false);
         else if (!spDeplie.current) setMenu((m) => !m);
         return;
       }
       if (ev.target.closest?.("textarea, input, [aria-label='Lecteur Spotify']") || spDeplie.current || mouvementRef.current != null) return;
-      if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); debloquerSon(); principaleRef.current?.(); }
-      if (ev.key === "ArrowRight" && etapes[etat.idx]?.type === "repos") { ev.preventDefault(); suivant(); }
+      if ((ev.key === " " || ev.key === "Enter") && principaleRef.current) { ev.preventDefault(); debloquerSon(); principaleRef.current?.(); }
+      if (ev.key === "ArrowRight" && etapes[etat.idx]?.type === "repos" && !etat.pause) { ev.preventDefault(); passerRepos(); }
     };
     window.addEventListener("keydown", touche, true);
     return () => window.removeEventListener("keydown", touche, true);
-  }, [etat.idx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [etat.idx, etat.pause]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Avancement : un segment par exercice
   const avancement = exercices.map((_, i) => {
@@ -467,6 +569,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     } else if (etape.type === "serie" && etat.minuteurFin && etat.minuteurTotal) {
       enCours = Math.min(1, Math.max(0, 1 - (etat.minuteurFin - now) / (etat.minuteurTotal * 1000)));
     }
+    if (etape.type === "serie" && ex.cotes === 2) enCours = (enCours + (etat.cote ?? 0)) / 2;
     return (siennes.filter(([, j]) => j < etat.idx).length + enCours) / siennes.length;
   });
   // Segments de la barre : les exercices d'un même AMRAP n'en font qu'un
@@ -478,7 +581,9 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     segments.push({ i, p, n: 1, amrap: am ?? null, minutes: am?.minutes });
   });
 
-  const decompte = etat.decompteFin ? Math.max(1, Math.ceil((etat.decompteFin - now) / 1000)) : null;
+  // Le grand « 3, 2, 1 » ne couvre l'écran que sur les trois dernières secondes (le changement de côté en dure 8)
+  const avantGo = etat.decompteFin ? Math.max(1, Math.ceil((etat.decompteFin - now) / 1000)) : null;
+  const decompte = avantGo != null && avantGo <= 3 ? avantGo : null;
   const reste = etat.minuteurFin ? Math.max(0, (etat.minuteurFin - now) / 1000) : null;
 
   // Description courte de l'étape suivante
@@ -548,7 +653,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         <Nom>{etape.texte}</Nom>
         <div className="flex-1" />
         <p className="text-center" aria-label="Durée de l'échauffement">
-          <span className="block font-rounded text-[56px] lg:text-[72px] font-bold leading-none tracking-[-0.03em] chiffres">{fmtChrono((now - etat.debut) / 1000)}</span>
+          <span className="block font-rounded text-[56px] lg:text-[72px] font-bold leading-none tracking-[-0.03em] chiffres">{fmtChrono(dureeSeance(etat, now) / 1000)}</span>
           <span className="text-[13px] text-white/60">Touche « Échauffement terminé » quand tu es prêt</span>
         </p>
         <div className="flex-1" />
@@ -577,7 +682,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         {musique}
         <div className="flex gap-2.5">
           <Bouton sombre className="!h-12 !text-[15px]" onClick={ajouter15}>+15 s</Bouton>
-          <Bouton sombre className="!h-12 !text-[15px]" onClick={suivant}>Passer</Bouton>
+          <Bouton sombre className="!h-12 !text-[15px]" onClick={passerRepos}>Passer</Bouton>
         </div>
       </>
     );
@@ -605,9 +710,9 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         </Anneau>
         {rotation}
         <div className="flex-1 min-h-4" />
-        <p className="text-center text-[13px] text-white/60 mb-3">Bips automatiques à 3, 2, 1, GO</p>
+        <p className="text-center text-[13px] text-white/60 mb-3">Décompte automatique à 3, 2, 1</p>
         {musique}
-        <Bouton sombre onClick={() => finEmom(minute)}>Arrêter l'EMOM</Bouton>
+        <Bouton sombre onClick={() => setArret(true)}>Arrêter l'EMOM</Bouton>
       </>
     ) : (
       <>
@@ -635,9 +740,9 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
           <span className="mt-1.5 text-[13px] lg:text-[15px] text-white/60">{minute < ex.series ? `avant la minute ${minute + 1}` : "dernière minute"}</span>
         </Anneau>
         <div className="flex-1" />
-        <p className="text-center text-[13px] text-white/60 mb-3">Bips automatiques à 3, 2, 1, GO</p>
+        <p className="text-center text-[13px] text-white/60 mb-3">Décompte automatique à 3, 2, 1</p>
         {musique}
-        <Bouton sombre onClick={() => finEmom(minute)}>Arrêter l'EMOM</Bouton>
+        <Bouton sombre onClick={() => setArret(true)}>Arrêter l'EMOM</Bouton>
       </>
     ) : (
       <>
@@ -693,9 +798,11 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     );
   } else if (etape.type === "serie") {
     const chrono = ex.duree && etat.minuteurFin;
+    const changement = ex.cotes === 2 && !!etat.cote && !chrono;
+    const cote = ex.cotes === 2 ? (etat.cote ? "2e côté" : "1er côté") : null;
     corps = (
       <>
-        <Surtitre>{ex.series > 1 ? `Série ${etape.i} sur ${ex.series}` : ex.section ?? "Exercice"}</Surtitre>
+        <Surtitre>{[ex.series > 1 ? `Série ${etape.i} sur ${ex.series}` : !cote && (ex.section ?? "Exercice"), cote].filter(Boolean).join(" · ")}</Surtitre>
         <Nom>{ex.nom}</Nom>
         {ex.consigne && <p className="mt-2 text-[14px] leading-5 text-white/60 line-clamp-3">{ex.consigne}</p>}
         {anims[k] && !chrono && <VoirMouvement discret={etape.i > 1} onClick={() => setMouvement(k)} />}
@@ -703,8 +810,13 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         {chrono ? (
           <Anneau part={reste / etat.minuteurTotal} couleur={VIOLET}>
             <span className="font-rounded text-[56px] lg:text-[76px] font-bold leading-none tracking-[-0.03em] chiffres">{fmtChrono(Math.ceil(reste))}</span>
-            {ex.unite && <span className="mt-1.5 text-[13px] text-white/60">{ex.unite}</span>}
+            {(cote || ex.unite) && <span className="mt-1.5 text-[13px] text-white/60">{cote ?? ex.unite}</span>}
           </Anneau>
+        ) : changement ? (
+          <p className="text-center" aria-live="polite">
+            <span className="block font-rounded text-[34px] lg:text-[44px] font-bold leading-tight">Change de côté</span>
+            <span className="mt-1 block text-[15px] text-white/60 chiffres">{avantGo ? `Départ dans ${avantGo} s` : `Encore ${ex.reps}`}</span>
+          </p>
         ) : <GrandNombre e={ex} />}
         <div className="h-4" />
         <Points total={ex.series} faites={etape.i - 1} />
@@ -717,9 +829,9 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
         )}
         {musique}
         {ex.duree && !chrono ? (
-          <Bouton onClick={lancerDecompte}><Lecture />Lancer {ex.reps}</Bouton>
+          <Bouton onClick={lancerDecompte}><Lecture />{changement ? "Lancer le 2e côté" : cote ? "Lancer le 1er côté" : `Lancer ${ex.reps}`}</Bouton>
         ) : (
-          <Bouton onClick={() => validerSerie(etape.i)}><Coche />{chrono ? "Terminer la série" : "Série terminée"}</Bouton>
+          <Bouton onClick={terminerSerie}><Coche />{chrono ? (cote && !etat.cote ? "Passer au 2e côté" : "Terminer la série") : "Série terminée"}</Bouton>
         )}
       </>
     );
@@ -728,7 +840,55 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     const champ = "w-full rounded-[14px] bg-[#1c1c1e] px-3.5 py-3 text-[16px] text-white placeholder:text-white/30 outline-none focus:ring-2 focus:ring-[#BF5AF2]";
     const libelle = "block mt-6 mb-2 ml-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-white/30";
     const tours = suivi.tours ?? 0;
-    corps = etape.amrap ? (
+    const choixDifficulte = (i) => (
+      <div className="grid grid-cols-4 gap-1.5" role="group" aria-label={`Difficulté : ${exercices[i].nom}`}>
+        {DIFFICULTES.map(([v, l]) => {
+          const oui = etat.ex[i]?.difficulte === v;
+          return (
+            <button key={v} type="button" onClick={() => majEx(i, { difficulte: oui ? null : v })} aria-pressed={oui}
+              className="rounded-[12px] py-2.5 text-[14px] font-semibold border-[1.5px] transition-colors"
+              style={oui
+                ? { borderColor: VIOLET, background: "rgba(191,90,242,0.18)", color: "#fff" }
+                : { borderColor: "transparent", background: "#1c1c1e", color: "rgba(235,235,245,0.6)" }}>
+              {l}
+            </button>
+          );
+        })}
+      </div>
+    );
+    corps = etape.tournant ? (
+      // EMOM en alternance : chaque exercice a sa difficulté et, si on veut, sa note
+      <>
+        <Surtitre couleur={VERT}>EMOM terminé</Surtitre>
+        <Nom>Comment c'était ?</Nom>
+        <div className="mt-5 space-y-5">
+          {etape.ks.filter((i) => !etat.ex[i]?.passe).map((i) => {
+            const x = etat.ex[i] || {};
+            const ouvert = notesOuvertes[i] || !!x.ressenti;
+            return (
+              <div key={i}>
+                <div className="flex items-center gap-2 mb-2">
+                  <Pictogramme traces={pictos[i]} className="w-5 h-5 shrink-0 text-white/60" />
+                  <span className="flex-1 min-w-0 truncate text-[16px] font-semibold">{exercices[i].nom}</span>
+                  <span className="shrink-0 text-[13px] text-white/60 chiffres">{x.series_faites ?? 0}/{exercices[i].series}</span>
+                  {!ouvert && (
+                    <button type="button" onClick={() => setNotesOuvertes((n) => ({ ...n, [i]: true }))} aria-label={`Ajouter un ressenti : ${exercices[i].nom}`}
+                      className="shrink-0 rounded-full bg-[#2c2c2e] px-3 py-1.5 text-[13px] font-semibold">Note</button>
+                  )}
+                </div>
+                {choixDifficulte(i)}
+                {ouvert && (
+                  <textarea rows={2} value={x.ressenti ?? ""} onChange={(ev) => majEx(i, { ressenti: ev.target.value })} aria-label={`Ressenti : ${exercices[i].nom}`}
+                    placeholder="Ressenti…" className={clsx(champ, "mt-1.5 resize-none leading-[22px]")} />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex-1 min-h-5" />
+        <Bouton onClick={finExercice}>{dernier ? "Terminer la séance" : "Exercice suivant"}</Bouton>
+      </>
+    ) : etape.amrap ? (
       // Fin de l'AMRAP : on note seulement les tours (et, si on veut, les reps du tour entamé)
       <>
         <Surtitre couleur={VERT}>Temps écoulé</Surtitre>
@@ -752,8 +912,8 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
       </>
     ) : (
       <>
-        <Surtitre couleur={VERT}>{etape.tournant ? "EMOM terminé" : "Exercice terminé"}</Surtitre>
-        <Nom>{etape.tournant ? etape.ks.map((i) => exercices[i].nom).join(" · ") : ex.nom}</Nom>
+        <Surtitre couleur={VERT}>{suivi.arrete ? `Arrêté après ${suivi.series_faites} ${ex.emom ? "min" : suivi.series_faites > 1 ? "séries" : "série"} sur ${ex.series}` : "Exercice terminé"}</Surtitre>
+        <Nom>{ex.nom}</Nom>
         {ex.max && (
           <>
             <label htmlFor="reps-faites" className={libelle}>Répétitions faites</label>
@@ -762,18 +922,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
           </>
         )}
         <p className="mt-6 mb-2 ml-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-white/30">Difficulté</p>
-        <div className="grid grid-cols-4 gap-1.5">
-          {DIFFICULTES.map(([v, l]) => (
-            <button key={v} type="button" onClick={() => majEx(k, { difficulte: suivi.difficulte === v ? null : v })}
-              aria-pressed={suivi.difficulte === v}
-              className="rounded-[12px] py-2.5 text-[14px] font-semibold border-[1.5px] transition-colors"
-              style={suivi.difficulte === v
-                ? { borderColor: VIOLET, background: "rgba(191,90,242,0.18)", color: "#fff" }
-                : { borderColor: "transparent", background: "#1c1c1e", color: "rgba(235,235,245,0.6)" }}>
-              {l}
-            </button>
-          ))}
-        </div>
+        {choixDifficulte(k)}
         <label htmlFor="ressenti-exercice" className="block mt-5 mb-2 ml-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-white/30">Ressenti</label>
         <textarea id="ressenti-exercice" rows={4} value={suivi.ressenti ?? ""}
           onChange={(ev) => majEx(k, { ressenti: ev.target.value })}
@@ -787,7 +936,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
     const faits = exercices.filter((_, i) => !etat.ex[i]?.passe && (etat.ex[i]?.series_faites ?? 0) > 0).length;
     const series = exercices.reduce((n, e, i) => n + (e.emom || e.amrap || e.tournant ? 0 : etat.ex[i]?.series_faites ?? 0), 0);
     const notes = exercices.filter((_, i) => (etat.ex[i]?.ressenti || "").trim() || etat.ex[i]?.difficulte).length;
-    const stats = [["Durée", fmtChrono((now - etat.debut) / 1000)], ["Exercices", `${faits}/${exercices.length}`], ["Séries", series], ["Ressentis", notes]];
+    const stats = [["Durée", fmtChrono(dureeSeance(etat, now) / 1000)], ["Exercices", `${faits}/${exercices.length}`], ["Séries", series], ["Ressentis", notes]];
     corps = (
       <>
         <div className="flex-1" />
@@ -855,7 +1004,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
               </div>
             ))}
           </div>
-          <span className="font-rounded text-[13px] lg:text-[15px] font-semibold text-white/60 chiffres shrink-0">{fmtChrono((now - etat.debut) / 1000)}</span>
+          <span className="font-rounded text-[13px] lg:text-[15px] font-semibold text-white/60 chiffres shrink-0">{fmtChrono(dureeSeance(etat, now) / 1000)}</span>
         </div>
 
         <main key={etat.idx} className="flex-1 min-h-0 overflow-y-auto scrollbar-hide w-full max-w-[560px] mx-auto px-5 pt-6 flex flex-col animate-[fondu_0.25s_ease-out]">
@@ -909,8 +1058,37 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
                 </div>
                 <div className="flex gap-2.5 mt-4">
                   <Bouton sombre className="!h-12 !text-[15px]" onClick={ajouter15}>+15 s</Bouton>
-                  <Bouton sombre className="!h-12 !text-[15px]" onClick={suivant}>Passer</Bouton>
+                  <Bouton sombre className="!h-12 !text-[15px]" onClick={passerRepos}>Passer</Bouton>
                 </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Séance quittée pendant un minuteur : tout attend ici, au point exact où elle s'est arrêtée */}
+        {etat.pause && !menu && (
+          <div className="absolute inset-0 z-[18] flex flex-col items-center justify-center gap-6 bg-black/80 backdrop-blur-md p-6" role="dialog" aria-label="Séance en pause">
+            <div className="text-center">
+              <p className="text-[28px] font-bold tracking-[-0.02em]">En pause</p>
+              <p className="mt-1 text-[15px] text-white/60">Le minuteur repart où tu l'as laissé.</p>
+            </div>
+            <div className="w-full max-w-[320px]"><Bouton onClick={reprendrePause}><Lecture />Reprendre</Bouton></div>
+          </div>
+        )}
+
+        {/* Arrêt de l'EMOM : à confirmer, seules les minutes terminées comptent */}
+        {arret && etape.type === "emom" && etat.emomDebut && (() => {
+          const n = minutesFinies(etat, etape, ex, now);
+          return (
+            <div className="absolute inset-0 z-20 flex items-end lg:items-center justify-center bg-black/60 p-4" onClick={() => setArret(false)}>
+              <div className="w-full max-w-[400px] space-y-2" role="alertdialog" aria-label="Arrêter l'EMOM" onClick={(ev) => ev.stopPropagation()}>
+                <div className="rounded-[16px] bg-[#1c1c1e] overflow-hidden divide-y divide-white/10">
+                  <p className="px-5 py-4 text-center text-[14px] leading-5 text-white/60">
+                    {n ? `${n} minute${n > 1 ? "s" : ""} terminée${n > 1 ? "s" : ""} sur ${minutesEmom(etape, ex)}. La minute en cours ne comptera pas.` : "Aucune minute terminée : tu reviendras au départ de l'EMOM."}
+                  </p>
+                  <button type="button" className="w-full h-14 text-[17px] text-[#FF453A]" onClick={arreterEmom}>Arrêter l'EMOM</button>
+                </div>
+                <button type="button" className="w-full h-14 rounded-[16px] bg-[#2c2c2e] text-[17px] font-semibold" onClick={() => setArret(false)}>Continuer</button>
               </div>
             </div>
           );
@@ -921,11 +1099,20 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
           <div className="absolute inset-0 z-20 flex items-end lg:items-center justify-center bg-black/60 p-4" onClick={() => setMenu(false)}>
             <div className="w-full max-w-[400px] space-y-2" onClick={(ev) => ev.stopPropagation()}>
               <div className="rounded-[16px] bg-[#1c1c1e] overflow-hidden divide-y divide-white/10">
-                {ex && etape.type !== "ressenti" && (
-                  <button type="button" className="w-full h-14 text-[17px]" onClick={passerExercice}>Passer cet exercice</button>
+                {ex && !etat.pause && (
+                  <button type="button" className="w-full h-14 text-[17px]" onClick={passerExercice}>
+                    {etape.type === "ressenti" ? "Passer le ressenti" : seriesFaites() ? "Arrêter cet exercice ici" : "Passer cet exercice"}
+                  </button>
                 )}
+                <button type="button" role="switch" aria-checked={voixActive} className="w-full h-14 px-5 flex items-center justify-between text-[17px]"
+                  onClick={() => { reglerAnnonces(!voixActive); setVoixActive(!voixActive); }}>
+                  Annonces vocales
+                  <span aria-hidden className="w-[51px] h-[31px] rounded-full p-[2px] transition-colors" style={{ background: voixActive ? VERT : "#48484a" }}>
+                    <span className="block w-[27px] h-[27px] rounded-full bg-white transition-transform" style={{ transform: voixActive ? "translateX(20px)" : "none" }} />
+                  </span>
+                </button>
                 <button type="button" className="w-full h-14 text-[17px]" onClick={onClose}>Quitter et reprendre plus tard</button>
-                <button type="button" className="w-full h-14 text-[17px] text-[#FF453A]" onClick={() => { effacer(s.id); onClose(); }}>Abandonner la séance</button>
+                <button type="button" className="w-full h-14 text-[17px] text-[#FF453A]" onClick={() => { terminee.current = true; effacer(s.id); onClose(); }}>Abandonner la séance</button>
               </div>
               <button type="button" className="w-full h-14 rounded-[16px] bg-[#2c2c2e] text-[17px] font-semibold" onClick={() => setMenu(false)}>Continuer</button>
             </div>
@@ -955,7 +1142,7 @@ export default function SeanceEnCours({ s, contenu, onClose, onEnregistree }) {
                 </b>
                 <span className="flex-1 min-w-0 truncate">{e.nom}</span>
                 <em className="not-italic text-[12px] text-white/30 chiffres shrink-0">
-                  {x.passe ? "passé" : e.amrap || e.tournant ? prescription(e) : enCours && !e.emom ? `${x.series_faites ?? 0}/${e.series}` : e.emom ? `${e.series}′` : prescription(e)}
+                  {x.passe ? "passé" : x.arrete ? `${x.series_faites}/${e.series}` : e.amrap || e.tournant ? prescription(e) : enCours && !e.emom ? `${x.series_faites ?? 0}/${e.series}` : e.emom ? `${e.series}′` : prescription(e)}
                 </em>
               </button>
             </div>

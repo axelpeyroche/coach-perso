@@ -268,7 +268,7 @@ function DetailSeance({ s, onClose, onOuvrirActivite }) {
 const LIBELLE_DIFFICULTE = Object.fromEntries(DIFFICULTES);
 
 function RecapDeroule({ d }) {
-  const exos = (d.exercices ?? []).filter((e) => e.difficulte || e.ressenti || e.passe);
+  const exos = (d.exercices ?? []).filter((e) => e.difficulte || e.ressenti || e.passe || e.arrete);
   return (
     <section className="space-y-1.5">
       <h4 className="px-1 text-[13px] uppercase tracking-[0.02em] font-medium text-ios-green">
@@ -281,7 +281,7 @@ function RecapDeroule({ d }) {
               <p className="flex items-baseline justify-between gap-2 text-[15px] font-semibold">
                 <span className="min-w-0 truncate">{e.nom}</span>
                 <span className="shrink-0 text-[13px] font-normal text-label-2">
-                  {e.passe ? "Passé" : LIBELLE_DIFFICULTE[e.difficulte] ?? ""}
+                  {e.passe ? "Passé" : [e.arrete && `${e.series_faites}/${e.series_prevues}`, LIBELLE_DIFFICULTE[e.difficulte]].filter(Boolean).join(" · ")}
                 </span>
               </p>
               {e.ressenti && <p className="mt-0.5 text-[14px] leading-5 text-label-2">{e.ressenti}</p>}

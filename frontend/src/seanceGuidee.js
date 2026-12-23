@@ -40,7 +40,10 @@ const RE_HISTO = /^dernière fois\s*:?\s*/i;
 
 // Exercice prêt à afficher
 function preparer(e, section) {
-  const max = /\bmax/i.test(`${e.reps ?? ""} ${e.nom} ${e.notes.join(" ")}`);
+  // Vrai test de répétitions (« max », « max en 1 min », « Test tractions ») : « charge max » ou
+  // « haltère chargé au max » parlent du poids, pas d'un test
+  const max = /\bmax/i.test(e.reps ?? "") || /\btest\b/i.test(e.nom)
+    || /\bmax (?:de (?:reps|répétitions)|en \d)/i.test(`${e.nom} ${e.notes.join(" ")}`);
   // Test « max en 1 min » : chronométré comme un exercice en durée
   const dureeMax = max ? /(\d+)\s*(min|['′]|s\b|sec)/i.exec(e.reps ?? "") : null;
   const duree = secondes(e.reps) ?? (dureeMax ? secondes(`${dureeMax[1]}${/s/i.test(dureeMax[2]) ? " s" : " min"}`) : null);
@@ -55,6 +58,7 @@ function preparer(e, section) {
     reps: e.reps,
     duree, // exercice en durée (planche 45 s…)
     unite: e.unite, // « par bras », « par côté »…
+    cotes: duree && /par (?:côté|bras|jambe|pied|main|cuisse|hanche)/i.test(`${e.unite ?? ""} ${e.reps ?? ""}`) ? 2 : 1, // un minuteur par côté
     charge: e.charge,
     recup: secondes(e.recup),
     pause: e.emom || section?.emom ? pauseAvant(e.notes) : null,
