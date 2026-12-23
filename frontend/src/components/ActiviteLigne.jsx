@@ -4,7 +4,7 @@ import FeuilleRpe from "./FeuilleRpe";
 
 // Ligne compacte d'une activité (liste du carnet, dernières activités de l'accueil).
 // L'effort estimé par le carnet s'affiche en pastille discrète : la toucher ouvre le
-// choix de la note (1 à 10) sans entrer dans l'activité. noteRpe={false} la rend inerte.
+// choix de la note (1 à 10) sans entrer dans l'activité. noteRpe={false} la rend inerte, null la masque.
 export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
   const s = sportInfo(a.sport);
   const [note, setNote] = useState(false);
@@ -42,7 +42,7 @@ export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
         <span className="block text-[13px] text-label-2 line-clamp-2 sm:line-clamp-1 chiffres">
           {metriques.join(" · ") || "—"}
         </span>
-        {aNoter && (noteRpe ? (
+        {aNoter && noteRpe !== null && (noteRpe ? (
           <span role="button" tabIndex={0} onClick={ouvrirNote}
             onKeyDown={(ev) => { if (ev.key === "Enter" || ev.key === " ") ouvrirNote(ev); }}
             aria-label={`${pastille} : noter l'effort`}

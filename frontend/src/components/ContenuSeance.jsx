@@ -72,7 +72,7 @@ function LigneExercice({ e, couleur, onVoir }) {
   const Ligne = onVoir ? "button" : "div";
   return (
     <Ligne {...(onVoir ? { type: "button", onClick: onVoir, "aria-label": `Voir le mouvement en 3D : ${e.nom}` } : {})}
-      className={`relative w-full text-left px-4 py-3 ${COLONNES} md:items-center ${onVoir ? "pr-12 active:bg-remplissage md:hover:bg-remplissage/60 transition-colors" : "md:pr-12"}`}>
+      className={`relative w-full text-left px-4 py-3 ${COLONNES} md:items-center ${onVoir ? "pr-12 active:bg-remplissage md:hover:bg-remplissage transition-colors" : "md:pr-12"}`}>
       {/* Téléphone : nom à gauche, « séries × reps » et récup à droite */}
       <div className="flex gap-3 md:hidden">
         {numero}

@@ -180,6 +180,7 @@ export default function Carnet() {
               {l}
             </button>
           ))}
+          {(presents?.velo > 0 || presents?.marche > 0) && <Link to="/trajets" className="puce">Trajets ›</Link>}
         </div>
         )}
       </div>

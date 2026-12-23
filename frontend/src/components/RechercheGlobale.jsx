@@ -18,6 +18,7 @@ const PAGES = [
   ["Itinéraires", "/itineraires", "parcours boucle gpx"], ["Mes parcours", "/itineraires/parcours", "itineraires enregistres"],
   ["Créer un parcours", "/itineraires/creer", "tracer itineraire"], ["Objectifs", "/objectifs", "course"],
   ["Statistiques", "/stats", "volume"], ["Analyses", "/analyses", "forme charge zones sommeil"], ["Records", "/records", "meilleurs temps"],
+  ["Trajets", "/trajets", "velotaf marche domicile travail quotidien"],
   ["Bilan de l'année", "/bilan", "annuel"], ["Saison", "/saison", "calendrier preparation"], ["Alertes", "/alertes", "signaux"],
   ["Santé du carnet", "/sante-carnet", "synchro anomalies sauvegardes"], ["Sources", "/sources", "montre intervals connexion"],
   ["Mon IA", "/mon-ia", "claude export"], ["Profil", "/profil", "reglages compte vma preferences"],

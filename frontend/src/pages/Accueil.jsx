@@ -53,20 +53,21 @@ export const INDICATEURS = [
   ["distance", "Distance de la semaine"], ["total", "Depuis le début"],
   ["vfc", "VFC"], ["fc_repos", "FC au repos"], ["vo2max", "VO2max"],
 ];
-const MESURE = { vfc: ["VFC", "indigo", 0], fc_repos: ["FC repos", "pink", 0], vo2max: ["VO2max", "green", 1] };
+const MESURE = { vfc: ["VFC", "purple", 0], fc_repos: ["FC repos", "pink", 0], vo2max: ["VO2max", "green", 1] };
 
 function tuileIndicateur(cle, stats, mesures) {
   const t = stats.totaux;
   const sem8 = stats.semaines.slice(-8);
+  const tend = stats.tendances ?? {};   // mêmes chiffres, une valeur par semaine sur 8 semaines
   if (cle === "semaine") return { label: "Volume", color: "orange", value: `${nombre(t.semaine.duree_h)} h`,
     sub: `${pluriel(t.semaine.nb, "séance")} · ${fmtDistance(t.semaine.distance_km)}`, serie: sem8.map((s) => s.duree_h) };
-  if (cle === "28j") return { label: "28 derniers jours", color: "blue", value: `${nombre(t["28j"].duree_h)} h`,
-    sub: `${t["28j"].nb} séances · ${fmtDistance(t["28j"].distance_km)}` };
+  if (cle === "28j") return { label: "28 derniers jours", color: "orange", value: `${nombre(t["28j"].duree_h)} h`,
+    sub: `${t["28j"].nb} séances · ${fmtDistance(t["28j"].distance_km)}`, serie: tend.h_28j };
   if (cle === "acwr") return { label: "Charge (ACWR)", color: ZONE_COULEUR[stats.charge.zone] ?? "blue",
-    value: stats.charge.acwr != null ? nombre(stats.charge.acwr, 2) : "—", sub: stats.charge.zone ?? "il manque 4 semaines de séances" };
-  if (cle === "regularite") return { label: "Régularité", color: "purple", value: `${stats.regularite.serie_semaines} sem.`,
-    sub: `${stats.regularite.jours_actifs_28j} jours actifs / 28` };
-  if (cle === "distance") return { label: "Distance de la semaine", color: "teal", value: fmtDistance(t.semaine.distance_km),
+    value: stats.charge.acwr != null ? nombre(stats.charge.acwr, 2) : "—", sub: stats.charge.zone ?? "il manque 4 semaines de séances", serie: tend.acwr };
+  if (cle === "regularite") return { label: "Régularité", color: "teal", value: `${stats.regularite.serie_semaines} sem.`,
+    sub: `${stats.regularite.jours_actifs_28j} jours actifs / 28`, serie: tend.jours_28j };
+  if (cle === "distance") return { label: "Distance de la semaine", color: "blue", value: fmtDistance(t.semaine.distance_km),
     sub: pluriel(t.semaine.nb, "séance"), serie: sem8.some((s) => s.distance_km != null) ? sem8.map((s) => s.distance_km) : undefined };
   if (cle === "total") return { label: "Depuis le début", color: "gray", value: `${nombre(t.total.nb, 0)} séances`,
     sub: t.total.duree_h != null ? `${nombre(t.total.duree_h, 0)} h` : undefined };

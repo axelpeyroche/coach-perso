@@ -387,7 +387,7 @@ function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
     <div className="ligne !items-stretch flex-col !gap-2.5 !py-3">
       <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
         <button type="button" onClick={() => setDetail(true)} aria-label={`Voir le détail : ${s.titre}`}
-          className={`flex-1 min-w-0 flex items-center gap-3 text-left -mx-2 px-2 py-1 rounded-xl transition-colors active:bg-remplissage md:hover:bg-remplissage/60 ${sautee ? "opacity-55" : ""}`}>
+          className={`flex-1 min-w-0 flex items-center gap-3 text-left -mx-2 px-2 py-1 rounded-xl transition-colors active:bg-remplissage md:hover:bg-remplissage ${sautee ? "opacity-55" : ""}`}>
           <span className="w-10 h-10 shrink-0 self-start rounded-full flex items-center justify-center text-[19px]"
             style={{ backgroundColor: `${info.couleur}26` }} aria-hidden>{s.emoji ?? info.emoji}</span>
           <span className="flex-1 min-w-0">
@@ -458,7 +458,7 @@ function CarteSeance({ s, onOuvrirActivite, ouverte = false }) {
 }
 
 // ── Séance réalisée hors plan (vélotaf, import Santé…) : simplement « faite » ──
-function LigneFaite({ a, onClick }) {
+function LigneFaite({ a, onClick, jour = false }) {
   const info = sportInfo(a.sport);
   const metriques = [
     a.duree_str,
@@ -473,7 +473,8 @@ function LigneFaite({ a, onClick }) {
       <span className="flex-1 min-w-0">
         <span className="flex items-start justify-between gap-2">
           <span className="text-[15px] font-semibold leading-5 truncate">{a.titre || a.sport_label || info.label}</span>
-          <span className={`badge shrink-0 ${STATUTS.realisee.cls}`}>Faite</span>
+          {jour ? <span className="shrink-0 text-[13px] leading-5 text-label-2 chiffres">{fmtDate(a.debut, { weekday: "short", day: "numeric", month: "short" })}</span>
+            : <span className={`badge shrink-0 ${STATUTS.realisee.cls}`}>Faite</span>}
         </span>
         <span className="block text-[13px] text-label-2 truncate chiffres">{metriques.join(" · ") || "—"}</span>
       </span>
@@ -511,7 +512,7 @@ function SeancesTypes({ onClose, onChoisir }) {
               const info = sportInfo(t.sport);
               return (
                 <button key={t.cle} type="button" onClick={() => onChoisir(t)}
-                  className="card p-4 text-left flex flex-col gap-2 active:opacity-70 hover:bg-remplissage/40 transition-colors">
+                  className="card p-4 text-left flex flex-col gap-2 active:opacity-70 hover:bg-remplissage transition-colors">
                   <span className="flex items-center gap-2.5">
                     <span className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-[18px]"
                       style={{ backgroundColor: `${info.couleur}26` }}>{info.emoji}</span>
@@ -965,9 +966,12 @@ export default function Plan() {
   const kmFaits = activites.reduce((t, a) => t + (sportInfo(a.sport).distance ? a.distance_km ?? 0 : 0), 0);
   const dplusFait = activites.reduce((t, a) => t + (a.dplus_m ?? 0), 0);
 
-  const groupe = (titre, contenu) => (
+  const groupe = (titre, contenu, action) => (
     <section className="space-y-1.5">
-      <h2 className="px-4 text-[13px] uppercase tracking-[0.02em] font-medium text-label-2">{titre}</h2>
+      <div className="px-4 flex items-baseline justify-between gap-3">
+        <h2 className="text-[13px] uppercase tracking-[0.02em] font-medium text-label-2">{titre}</h2>
+        {action}
+      </div>
       <Card pad={false} className="py-0.5">{contenu}</Card>
     </section>
   );
@@ -1016,16 +1020,12 @@ export default function Plan() {
           {faites.length > 0 && groupe(`Faites · ${faites.length}`, faites.map((f) => (f.prevue
             ? <CarteSeance key={f.cle} s={f.prevue} onOuvrirActivite={setModalActivite} ouverte={f.prevue.id === aDetailler} />
             : <LigneFaite key={f.cle} a={f.activite} onClick={() => setModalActivite(f.activite)} />)))}
-          {trajets.length > 0 && (
-            <details className="card group">
-              <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-[15px]">
-                <span><span className="font-semibold">{pluriel(trajets.length, "trajet")}</span>
-                  <span className="text-label-2 chiffres"> · {fmtDuree(trajets.reduce((t, a) => t + (a.duree_sec ?? 0), 0))} · {fmtDistance(trajets.reduce((t, a) => t + (a.distance_km ?? 0), 0), 1)}</span></span>
-                <span aria-hidden className="text-label-3 transition-transform group-open:rotate-90">›</span>
-              </summary>
-              <div className="mt-2 -mx-4">{trajets.map((a) => <LigneFaite key={a.id} a={a} onClick={() => setModalActivite(a)} />)}</div>
-            </details>
-          )}
+          {trajets.length > 0 && groupe(`Trajets · ${trajets.length}`,
+            trajets.map((a) => <LigneFaite key={a.id} a={a} jour onClick={() => setModalActivite(a)} />),
+            <Link to="/trajets" className="text-[13px] text-label-2 chiffres whitespace-nowrap hover:opacity-80 active:opacity-60" aria-label="Voir tous les trajets">
+              {[fmtDuree(Math.round(trajets.reduce((t, a) => t + (a.duree_sec ?? 0), 0) / 60) * 60), fmtDistance(trajets.reduce((t, a) => t + (a.distance_km ?? 0), 0), 1)].join(" · ")}
+              <span aria-hidden className="ml-1 text-label-3">›</span>
+            </Link>)}
           {sautees.length > 0 && groupe(`Sautées · ${sautees.length}`,
             sautees.map((s) => <CarteSeance key={s.id} s={s} onOuvrirActivite={setModalActivite} ouverte={s.id === aDetailler} />))}
         </div>
@@ -1058,11 +1058,12 @@ export function ProchainesSeances() {
   const prochaines = (data?.seances ?? []).filter((s) => s.statut !== "realisee" && s.statut !== "sautee");
   const comptees = (data?.seances ?? []).filter((s) => s.statut !== "sautee").length;
   const faites = comptees - prochaines.length;
+  const rien = data && !prochaines.length;   // une seule ligne : la carte ne s'étire pas
 
   return (
     <Section titre={comptees ? `À faire cette semaine · ${faites}/${comptees} faite${faites > 1 ? "s" : ""}` : "À faire cette semaine"}
-      lien="/plan" libelleLien="Plan" className="h-full flex flex-col">
-      <Card pad={false} className="py-1 flex-1">
+      lien="/plan" libelleLien="Plan" className={rien ? "" : "h-full flex flex-col"}>
+      <Card pad={false} className={`py-1 ${rien ? "" : "flex-1"}`}>
         {!data ? (
           <Squelettes forme="lignes" n={3} label="Chargement du plan" />
         ) : prochaines.length === 0 ? (

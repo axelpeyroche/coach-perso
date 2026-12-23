@@ -14,6 +14,7 @@ const hm = (h) => `${Math.floor(h)} h ${String(Math.round((h - Math.floor(h)) * 
 function ecart(v, ref) {
   if (!ref) return null;
   const p = Math.round(((v - ref) / ref) * 100);
+  if (p > 999) return "> +999 %";   // la référence est presque nulle : le chiffre exact ne dit rien
   return `${p > 0 ? "+" : p < 0 ? "−" : "±"}${Math.abs(p)} %`;
 }
 
@@ -203,6 +204,7 @@ export default function BilanPeriode({ type, refp, onRef, ouvrir, onSemaine }) {
         <>
           <Heros b={b} />
           {b.phrase && <p className="px-1 text-[15px] leading-[21px]">{b.phrase}</p>}
+          <div className="lg:columns-2 lg:gap-6 [&>*]:break-inside-avoid [&>*]:mb-[22px] [&>*:last-child]:mb-0 print:columns-1">
           <Section titre="Par rapport à d'habitude"><Comparaison b={b} /></Section>
           <Section titre="Jour par jour"><Jours b={b} /></Section>
           {b.intensite && (
@@ -236,9 +238,11 @@ export default function BilanPeriode({ type, refp, onRef, ouvrir, onSemaine }) {
             </Section>
           )}
           <Repartition sports={b.sports} precis />
+          </div>
+          {/* Hors des colonnes : quarante séances d'un mois laisseraient l'autre colonne vide */}
           <Section titre="Séances">
             <Card pad={false}>
-              <div className="divide-y-[0.5px] divide-separateur">
+              <div className={`divide-y-[0.5px] divide-separateur ${b.seances.length > 5 ? "lg:columns-2 lg:gap-0 lg:[column-rule:0.5px_solid_rgb(var(--sep)/var(--sep-a))] [&>*]:break-inside-avoid" : ""}`}>
                 {b.seances.map((a) => (
                   <Ligne key={a.id} ico={sportInfo(a.sport).emoji} fond={teinte(sportInfo(a.sport).couleur)}
                     titre={a.titre || sportInfo(a.sport).label}

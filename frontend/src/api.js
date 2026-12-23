@@ -338,6 +338,7 @@ export const getSaison = () => api.get("/saison").then((r) => r.data);
 export const getAlertes = () => api.get("/alertes").then((r) => r.data);
 export const getSeancesTypes = () => api.get("/seances-types").then((r) => r.data);
 export const getCompteRendu = (id) => api.get(`/objectifs/${id}/compte-rendu`).then((r) => r.data);
+export const getTrajets = (limite) => api.get("/trajets", { params: { limite } }).then((r) => r.data);
 export const rechercher = (q) => api.get("/recherche", { params: { q } }).then((r) => r.data);
 export const getPreparation = (id) => api.get(`/objectifs/${id}/preparation`).then((r) => r.data);
 export const putPreparation = (id, payload) => api.put(`/objectifs/${id}/preparation`, payload).then((r) => r.data);

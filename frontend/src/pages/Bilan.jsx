@@ -211,11 +211,13 @@ function BilanAnnee({ demandee, onAnnee, ouvrir }) {
       ) : (
         <>
           <Heros b={b} />
-          <Section titre="Mois par mois"><Mois b={b} /></Section>
-          <Section titre="Régularité"><Regularite b={b} /></Section>
-          <Records b={b} ouvrir={ouvrir} />
-          <Marquantes b={b} ouvrir={ouvrir} />
-          <Repartition sports={b.sports} />
+          <div className="lg:columns-2 lg:gap-6 [&>*]:break-inside-avoid [&>*]:mb-[22px] [&>*:last-child]:mb-0 print:columns-1">
+            <Section titre="Mois par mois"><Mois b={b} /></Section>
+            <Section titre="Régularité"><Regularite b={b} /></Section>
+            <Records b={b} ouvrir={ouvrir} />
+            <Marquantes b={b} ouvrir={ouvrir} />
+            <Repartition sports={b.sports} />
+          </div>
           {b.nb_traces > 0 && (
             <Section titre="Carte de l'année">
               <CartePassages annee={b.annee} />
@@ -243,8 +245,8 @@ export default function Bilan() {
 
   return (
     <Page titre="Bilan">
-      <div className="max-w-[560px] mx-auto space-y-[22px]">
-        <Segmente className="no-print w-full" options={VUES} valeur={vue} onChange={(v) => aller({ vue: v === "annee" ? null : v })} />
+      <div className="max-w-[560px] lg:max-w-none mx-auto space-y-[22px]">
+        <Segmente className="no-print w-full lg:max-w-[560px] lg:mx-auto" options={VUES} valeur={vue} onChange={(v) => aller({ vue: v === "annee" ? null : v })} />
         {vue === "annee" ? (
           <BilanAnnee demandee={Number(params.get("annee")) || null} onAnnee={(a) => aller({ annee: String(a) })} ouvrir={ouvrir} />
         ) : (

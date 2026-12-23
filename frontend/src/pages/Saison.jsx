@@ -56,7 +56,7 @@ function Frise({ semaines, phases, choisie, onChoisir }) {
                 <button key={s.lundi} type="button" onClick={() => onChoisir(s.lundi)}
                   aria-label={`Semaine du ${court(s.lundi)}${s.charge != null ? `, charge ${s.charge}` : ""}${s.charge_prevue != null ? `, prévue ${s.charge_prevue}` : ""}`}
                   aria-pressed={active}
-                  className={clsx("relative flex-1 min-w-0 h-full rounded-[6px] transition-colors", active ? "bg-remplissage" : "hover:bg-remplissage/50")}>
+                  className={clsx("relative flex-1 min-w-0 h-full rounded-[6px] transition-colors", active ? "bg-remplissage" : "hover:bg-remplissage")}>
                   {s.charge_prevue != null && (
                     <i className="absolute inset-x-[12%] bottom-0 rounded-t-[4px] border border-b-0 border-dashed"
                       style={{ height: `${(s.charge_prevue / max) * 100}%`, borderColor: c, background: `color-mix(in srgb, ${c} 14%, transparent)` }} />

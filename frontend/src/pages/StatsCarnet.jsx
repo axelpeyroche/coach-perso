@@ -162,7 +162,7 @@ export default function StatsCarnet() {
   return (
     <Page titre="Statistiques" large
       sousTitre={s.premiere_activite ? `Depuis le ${fmtDate(s.premiere_activite)}` : null}
-      action={<span className="flex gap-4"><Link to="/bilan?vue=semaine" className="btn-texte">Bilans</Link><Link to="/records" className="btn-texte">Records</Link><Link to="/analyses" className="btn-texte md:hidden">Analyses</Link></span>}>
+      action={<span className="flex gap-4"><Link to="/bilan?vue=semaine" className="btn-texte">Bilans</Link><Link to="/records" className="btn-texte">Records</Link><Link to="/trajets" className="btn-texte">Trajets</Link><Link to="/analyses" className="btn-texte md:hidden">Analyses</Link></span>}>
       {filtres}
 
       {aucune ? (
@@ -173,7 +173,7 @@ export default function StatsCarnet() {
             <StatTile label="Cette semaine" color="orange" value={`${nombre(t.semaine.duree_h)} h`} sub={`${pluriel(t.semaine.nb, "séance")} · ${fmtDistance(t.semaine.distance_km)}`} />
             <StatTile label="Ce mois-ci" color="blue" value={`${nombre(t.mois.duree_h)} h`} sub={`${pluriel(t.mois.nb, "séance")} · ${fmtDistance(t.mois.distance_km)}`} />
             <StatTile label={`Année ${new Date().getFullYear()}`} color="green" value={`${fmtDistance(t.annee.distance_km, 0)}`} sub={`${t.annee.nb} séances · ${nombre(t.annee.duree_h, 0)} h · ${nombre(t.annee.dplus_m, 0)} m D+`} />
-            <StatTile label="Régularité" color="pink" value={`${s.regularite.serie_semaines} sem.`} sub={`d'affilée · ${s.regularite.jours_actifs_28j} j actifs / 28`} />
+            <StatTile label="Régularité" color="teal" value={`${s.regularite.serie_semaines} sem.`} sub={`d'affilée · ${s.regularite.jours_actifs_28j} j actifs / 28`} />
           </div>
 
           <Section titre="Entraînement">

@@ -12,7 +12,7 @@ import { fmtDate, nombre } from "../carnet";
 // seuil = écart 7 j / 28 j au-delà duquel on alerte
 const META = {
   fc_repos: { court: "FC repos", couleur: "rgb(var(--pink))", tuile: "pink", sens: -1, seuil: 2, analyse: "/analyses#recuperation" },
-  vfc: { court: "VFC", couleur: "rgb(var(--indigo))", tuile: "indigo", sens: 1, seuil: 5, analyse: "/analyses#tendance_vfc" },
+  vfc: { court: "VFC", couleur: "rgb(var(--purple))", tuile: "purple", sens: 1, seuil: 5, analyse: "/analyses#tendance_vfc" },
   vo2max: { court: "VO2max", couleur: "rgb(var(--green))", tuile: "green", sens: 1, seuil: 1, analyse: "/analyses#reperes" },
 };
 
@@ -85,10 +85,12 @@ function Courbe({ m }) {
     <div className="min-w-0">
       <p className="text-[13px] font-semibold" style={{ color: c }}>{m.label}</p>
       <p className="mt-0.5 chiffres">
-        <span className="font-rounded text-[26px] font-bold tracking-[-0.02em]">{nombre(m.moy_7j)}</span>
-        <span className="text-[13px] text-label-2 ml-1">{m.unite} · moy. 7 j</span>
+        <span className="font-rounded text-[26px] font-bold tracking-[-0.02em]">{nombre(m.moy_7j ?? m.derniere.valeur)}</span>
+        <span className="text-[13px] text-label-2 ml-1">{m.unite} · {m.moy_7j != null ? "moy. 7 j" : `mesure reçue ${quand(m.derniere.jour)}`}</span>
       </p>
-      <p className="text-[12px] text-label-2 chiffres">28 j : {nombre(m.moy_28j)} · 90 j : {nombre(m.moy_90j)}{plage ? ` · habituel ${nombre(plage[0], 0)}–${nombre(plage[1], 0)}` : ""}</p>
+      <p className="text-[12px] text-label-2 chiffres">{[
+        m.moy_28j != null && `28 j : ${nombre(m.moy_28j)}`, m.moy_90j != null && `90 j : ${nombre(m.moy_90j)}`,
+        plage && `habituel ${nombre(plage[0], 0)}–${nombre(plage[1], 0)}`].filter(Boolean).join(" · ") || " "}</p>
       <ResponsiveContainer width="100%" height={140} className="mt-2">
         <LineChart data={pts} margin={{ left: 0, right: 0, top: 4 }}>
           <CartesianGrid {...grille} />

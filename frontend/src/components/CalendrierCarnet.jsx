@@ -66,8 +66,8 @@ function Case({ j, auj, choisi, cible, survol, onChoisir, glisser }) {
       <div className="relative hidden md:block space-y-[3px] mt-1">
         {visibles.map((x) => x.fait ? (
           <p key={`a${x.id}`} className="text-[11px] leading-[15px] rounded-[5px] px-1 whitespace-nowrap overflow-hidden text-ellipsis text-white"
-            style={{ background: sportInfo(x.sport).couleur }}>
-            {x.titre || sportInfo(x.sport).label}
+            style={{ background: sportInfo(x.sport).couleur }} title={[x.titre || sportInfo(x.sport).label, duree(x.duree_sec)].join(" · ")}>
+            {x.duree_sec > 0 && <b className="chiffres font-semibold">{duree(x.duree_sec)} </b>}{x.titre || sportInfo(x.sport).label}
           </p>
         ) : (
           <p key={`p${x.id}`} draggable={x.deplacable} title={x.deplacable ? "Glisse sur un autre jour pour déplacer" : undefined}

@@ -566,6 +566,16 @@ def calculer_stats(acts: list[Activite], aujourd_hui: Optional[date] = None, spo
     else:
         zone = "risque"
 
+    # Mêmes repères il y a 7, 14, 21… jours : les courbes miniatures des tuiles
+    tendances = {"acwr": [], "h_28j": [], "jours_28j": []}
+    for i in range(7, -1, -1):
+        fin = datetime.combine(aujourd_hui - timedelta(days=7 * i - 1), datetime.min.time())
+        sel = [a for a in acts if fin - timedelta(days=28) <= a.debut < fin]
+        chro = sum(charge(a) for a in sel) / 4
+        tendances["acwr"].append(round(sum(charge(a) for a in sel if a.debut >= fin - timedelta(days=7)) / chro, 2) if chro else None)
+        tendances["h_28j"].append(round(sum(a.duree_sec or 0 for a in sel) / 3600, 1))
+        tendances["jours_28j"].append(len({a.debut.date() for a in sel}))
+
     # Allure et efficacité sur les sorties à pied
     allures = []
     for a in acts:
@@ -625,6 +635,7 @@ def calculer_stats(acts: list[Activite], aujourd_hui: Optional[date] = None, spo
         "semaines": semaines,
         "mois": mois,
         "charge": {"aigue_7j": round(aigue), "chronique_hebdo": round(chronique), "acwr": acwr, "zone": zone},
+        "tendances": tendances,
         "allures": allures[-120:],
         "records": {"distances": records_dist, "autres": records_autres},
         "regularite": {

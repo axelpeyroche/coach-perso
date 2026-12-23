@@ -256,6 +256,14 @@ def recherche(q: str = Query("", max_length=100), current_user: Utilisateur = De
     return rs.recherche_globale(db, current_user, q, sv.aujourdhui(current_user))
 
 
+@router.get("/api/trajets", summary="Trajets du quotidien (vélotaf, marches) : totaux, mois et derniers trajets")
+def trajets(limite: int = Query(20, ge=1, le=200), current_user: Utilisateur = Depends(get_current_user),
+            db: Session = Depends(obtenir_session)):
+    import suivi_service as sv
+    import trajets_service as ts
+    return ts.synthese(db, current_user, sv.aujourdhui(current_user), limite)
+
+
 @router.get("/api/activites/{activite_id}", summary="Détail d'une activité")
 def detail_activite(
     activite_id: int,

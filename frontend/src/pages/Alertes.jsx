@@ -34,7 +34,7 @@ function Alerte({ c }) {
         <h3 className="text-[17px] leading-[22px] font-semibold mt-0.5">{c.titre}</h3>
         <p className="text-[15px] leading-5 text-label-2 mt-1">{c.texte}</p>
         {c.repere && (
-          <div className="mt-3 rounded-[12px] bg-remplissage/60 px-3.5 py-2.5">
+          <div className="mt-3 pt-3 border-t-[0.5px] border-separateur">
             <p className="text-[12px] font-semibold uppercase tracking-[0.02em] text-label-2">Repère</p>
             <p className="text-[15px] leading-5 mt-0.5">{c.repere}</p>
           </div>

@@ -20,6 +20,7 @@ const Analyses = lazy(() => import("./pages/Analyses"));
 const Sources = lazy(() => import("./pages/Sources"));
 const Profil = lazy(() => import("./pages/Profil"));
 const Records = lazy(() => import("./pages/Records"));
+const Trajets = lazy(() => import("./pages/Trajets"));
 const Bilan = lazy(() => import("./pages/Bilan"));
 const Itineraires = lazy(() => import("./pages/Itineraires"));
 const Parcours = lazy(() => import("./pages/Parcours"));
@@ -113,7 +114,7 @@ function SidebarLink({ to, label, IconC }) {
         "flex items-center gap-3 px-3 h-9 rounded-[10px] text-[14px] transition-colors",
         isActive
           ? "bg-remplissage text-label font-semibold"
-          : "text-label hover:bg-remplissage/60"
+          : "text-label hover:bg-remplissage"
       )}>
       {({ isActive }) => (
         <>
@@ -700,6 +701,7 @@ export default function App() {
                   <Route path="/stats"      element={<StatsCarnet />} />
                   <Route path="/analyses"   element={<Analyses />} />
                   <Route path="/records"    element={<Records />} />
+                  <Route path="/trajets"    element={<Trajets />} />
                   <Route path="/bilan"      element={<Bilan />} />
                   <Route path="/sources"    element={<Sources />} />
                   <Route path="/itineraires" element={<Itineraires />} />

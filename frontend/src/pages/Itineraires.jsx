@@ -66,7 +66,7 @@ function RechercheAdresse({ placeholder, proche, onChoix }) {
             <li key={r.id}>
               <button type="button" onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { onChoix({ pos: r.pos, nom: r.nom }); setQ(r.nom); setOuvert(false); }}
-                className="w-full text-left px-4 py-2 active:bg-remplissage md:hover:bg-remplissage/60">
+                className="w-full text-left px-4 py-2 active:bg-remplissage md:hover:bg-remplissage">
                 <span className="block text-[15px] truncate">{r.nom}</span>
                 {r.lieu && <span className="block text-[12px] text-label-2 truncate">{r.lieu}</span>}
               </button>
@@ -697,7 +697,7 @@ export default function Itineraires() {
             </button>
           )}
           <div ref={zoneCarte} className="scroll-mt-16 md:scroll-mt-4">
-            <Carte propositions={affichees} choisie={choisie} onChoisir={choisir} cadrage={resultat?.id}
+            <Carte propositions={affichees} haute={!resultat} choisie={choisie} onChoisir={choisir} cadrage={resultat?.id}
               depart={resultat?.favori ? null : depart} arrivee={boucle && !resultat?.favori ? null : arrivee}
               pointage={pointage} onPoint={poser}
               edition={edition} couleurEdition={COULEURS[(edition?.i ?? 0) % COULEURS.length]} onOp={executer}

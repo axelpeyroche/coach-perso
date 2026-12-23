@@ -1618,7 +1618,7 @@ function Glossaire() {
         <div className="card overflow-hidden md:columns-2 md:gap-0">
           {liste.map(([cle, g]) => (
             <button type="button" key={cle} onClick={() => setFiche(cle)}
-              className="ligne w-full text-left break-inside-avoid active:bg-remplissage hover:bg-remplissage/60 transition">
+              className="ligne w-full text-left break-inside-avoid active:bg-remplissage hover:bg-remplissage transition">
               <span className="flex-1 min-w-0 truncate text-[16px]">{g.titre}</span>
               <Chevron />
             </button>

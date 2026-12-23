@@ -67,7 +67,7 @@ function Detail({ id, allures, onModifier, onSupprimer }) {
       <Carte propositions={[r]} choisie={0} onChoisir={() => {}} cadrage={f.id}
         traceSurvol={f.points} onSurvol={TACTILE ? null : setCurseur} curseur={posCurseur} />
 
-      <div className="rounded-[12px] bg-remplissage/60 p-3.5 space-y-2.5">
+      <div className="rounded-[12px] bg-remplissage p-3.5 space-y-2.5">
         <div className="grid grid-cols-[1fr_0.8fr_0.8fr_1.3fr] gap-2">
           <Chiffre titre="Distance" valeur={km(f.distance_km)} unite="km" />
           <Chiffre titre="D+" valeur={f.dplus_m} unite="m" />

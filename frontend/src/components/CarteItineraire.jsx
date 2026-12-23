@@ -147,7 +147,7 @@ export const ligneGeo = (pts, properties = {}) => ({ type: "Feature", properties
 export const pointGeo = (p, properties = {}) => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [p[1], p[0]] } });
 export const collection = (features) => ({ type: "FeatureCollection", features });
 
-export function Carte({ propositions, choisie, onChoisir, depart, arrivee, pointage, onPoint, cadrage,
+export function Carte({ propositions, choisie, onChoisir, depart, arrivee, pointage, onPoint, cadrage, haute,
   edition, couleurEdition, onOp, traceSurvol, onSurvol, curseur, centre, pentesIgn, cadrageEdition }) {
   const conteneur = useRef(null);
   const carte = useRef(null);
@@ -446,7 +446,7 @@ export function Carte({ propositions, choisie, onChoisir, depart, arrivee, point
   }, [cadrageEdition, prete]);
 
   return (
-    <div className={`relative rounded-[14px] overflow-hidden bg-remplissage transition-[height] ${edition ? "h-[56vh] md:h-[560px]" : "h-[300px] md:h-[440px]"}`}>
+    <div className={`relative rounded-[14px] overflow-hidden bg-remplissage transition-[height] ${edition ? "h-[56vh] md:h-[560px]" : haute ? "h-[300px] md:h-[max(440px,calc(100vh-210px))]" : "h-[300px] md:h-[440px]"}`}>
       <div ref={conteneur} className="w-full h-full" />
       <div className="absolute top-2 left-2 flex flex-col items-start gap-1.5">
         <Bascule options={FONDS} valeur={fond} onChange={setFond} />
