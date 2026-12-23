@@ -44,7 +44,7 @@
     {
       "name": "Séance guidée",
       "short_name": "Séance guidée",
-      "description": "Ouvrir la prochaine séance du plan",
+      "description": "Ouvrir la prochaine séance de muscu",
       "url": "/plan?guidee=1",
       "icons": [
         {

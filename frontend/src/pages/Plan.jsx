@@ -12,8 +12,6 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import ImportPlan from "../components/ImportPlan";
 import ContenuSeance from "../components/ContenuSeance";
 import SeanceEnCours, { seanceSauvegardee } from "../components/SeanceEnCours";
-import CourseEnCours from "../components/CourseEnCours";
-import { courseGuidable } from "../seanceCourse";
 import { resumeSeance, analyserDescription } from "../seance";
 import { DIFFICULTES, fmtChrono } from "../seanceGuidee";
 import { debloquerSon } from "../son";
@@ -174,11 +172,11 @@ function DetailSeance({ s, onClose, onOuvrirActivite }) {
   const blocsMuscu = s.structure?.type === "muscu";
   const contenu = useMemo(() => (s.description ? analyserDescription(s.description, { muscu: blocsMuscu }) : null), [s.description, blocsMuscu]);
   const muscu = contenu?.type === "muscu" && contenu.sections.some((x) => x.exercices.length);
-  const course = !muscu && courseGuidable(contenu);
-  const guidable = (muscu || course) && s.statut !== "realisee";
+  // Le mode guidé est réservé à la muscu : les sorties se suivent sur la montre
+  const guidable = muscu && s.sport === "muscu" && s.statut !== "realisee";
   const reprise = guidable && seanceSauvegardee(s.id);
   const aFaire = s.statut !== "realisee" && !s.activite && !s.deroule?.fin;
-  const modifiable = aFaire && !seanceSauvegardee(s.id);
+  const modifiable = aFaire && !reprise;
   const mesures = [
     ["Durée", s.duree_min != null ? fmtDuree(s.duree_min * 60) : null],
     ["Distance", s.distance_km != null ? `${fmtDistance(s.distance_km)}` : null],
@@ -258,7 +256,6 @@ function DetailSeance({ s, onClose, onOuvrirActivite }) {
       <CommentaireSeance s={s} />
 
       {edition && <ModalPrevue seance={s} onClose={() => setEdition(false)} />}
-      {enCours && course && <CourseEnCours s={s} contenu={contenu} onClose={() => setEnCours(false)} />}
       {enCours && muscu && (
         <SeanceEnCours s={s} contenu={contenu} onClose={() => setEnCours(false)}
           onEnregistree={() => { setEnCours(false); invaliderPlan(qc); onClose(); }} />
@@ -951,8 +948,9 @@ export default function Plan() {
   // Aucun jour affiché : c'est l'athlète qui place ses séances dans la semaine.
   const aFaire = seances.filter((s) => s.statut !== "realisee" && s.statut !== "sautee");
   const sautees = seances.filter((s) => s.statut === "sautee");
-  // Raccourci « Séance guidée » : la séance prévue aujourd'hui, sinon la première à faire
-  const aOuvrir = (aFaire.find((s) => s.jour === iso(new Date())) ?? aFaire[0])?.id;
+  // Raccourci « Séance guidée » : la muscu prévue aujourd'hui, sinon la première à faire
+  const muscuAFaire = aFaire.filter((s) => s.sport === "muscu");
+  const aOuvrir = (muscuAFaire.find((s) => s.jour === iso(new Date())) ?? muscuAFaire[0])?.id;
   const faites = [
     ...realisees.map((s) => ({ cle: `p${s.id}`, debut: s.activite?.debut ?? "", prevue: s })),
     ...horsPlan.filter((a) => !a.trajet).map((a) => ({ cle: `a${a.id}`, debut: a.debut ?? "", activite: a })),

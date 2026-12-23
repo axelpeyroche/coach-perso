@@ -1,7 +1,7 @@
 // Séance construite par blocs (éditeur du Plan).
 // La structure JSON est stockée telle quelle (envoi sur la montre) ; la description
 // lisible est écrite ici, au format que lisent l'affichage (seance.js) et les
-// séances guidées (seanceCourse.js, seanceGuidee.js) :
+// séances guidées de muscu (seanceGuidee.js) :
 //  - endurance : « Échauffement : 15' footing », « Corps de séance : 3 × 10' au seuil (Z4), récup 2' en trottinant »… ;
 //  - muscu : sections en MAJUSCULES et exercices « 1. Nom : 3 × 10 · 1'30 — 20 kg (note) ».
 import { analyserDescription } from "./seance";
