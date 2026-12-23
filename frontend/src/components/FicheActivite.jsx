@@ -425,7 +425,9 @@ export default function FicheActivite({ activite: initiale, onClose, voisines, o
               <p className="text-[28px]">📈</p>
               <p className="text-[15px] font-semibold">Pas de courbes pour cette séance</p>
               <p className="text-[13px] text-label-2">
-                Elles viennent d'Intervals.icu (séances de ta montre) ou d'un tracé GPS importé.
+                {flux?.sans_heures
+                  ? "Le tracé GPS ne contient pas d'heures : la vitesse et le découpage ne peuvent pas être calculés."
+                  : "Elles viennent d'Intervals.icu (séances de ta montre) ou d'un tracé GPS importé."}
               </p>
             </div>
           )}

@@ -147,7 +147,8 @@ def _heure_locale(iso: Optional[str], tz: ZoneInfo) -> Optional[datetime]:
 
 def _points(streams: list, debut_seance: datetime) -> tuple[Optional[datetime], list[list]]:
     """Flux Intervals (latlng : data = latitudes, data2 = longitudes ; altitude ; time en s)
-    → (heure du premier point, [[lat, lon, altitude|null, secondes depuis le premier point], …])."""
+    → (heure du premier point, [[lat, lon, altitude|null, secondes depuis le premier point|null], …]).
+    Sans heure reçue pour un point, elle reste vide : jamais une heure inventée."""
     par_type = {s.get("type"): s for s in streams or []}
     ll = par_type.get("latlng") or {}
     lats, lons = ll.get("data") or [], ll.get("data2") or []
@@ -157,17 +158,18 @@ def _points(streams: list, debut_seance: datetime) -> tuple[Optional[datetime], 
     for i, (la, lo) in enumerate(zip(lats, lons)):
         if la is None or lo is None or not (-90 <= la <= 90 and -180 <= lo <= 180) or (la == 0 and lo == 0):
             continue
-        t = temps[i] if i < len(temps) and temps[i] is not None else i
+        t = temps[i] if i < len(temps) else None
         alt = alts[i] if i < len(alts) else None
         bruts.append([la, lo, alt, t])
     if len(bruts) < 2:
         return None, []
-    t0 = bruts[0][3]
+    t0 = next((p[3] for p in bruts if p[3] is not None), 0)
     garde = [bruts[0]]
     for i, p in enumerate(bruts[1:], 1):
         if i == len(bruts) - 1 or cs._distance_m(garde[-1], p) >= PAS_TRACE_M:
             garde.append(p)
-    pts = [[round(la, 6), round(lo, 6), None if alt is None else round(alt, 1), int(round(t - t0))]
+    pts = [[round(la, 6), round(lo, 6), None if alt is None else round(alt, 1),
+            None if t is None else int(round(t - t0))]
            for la, lo, alt, t in garde]
     return debut_seance + timedelta(seconds=t0), pts
 
@@ -792,7 +794,9 @@ def _depuis_streams(streams: list, sport: str, intervalles: Optional[list] = Non
 
 
 def _depuis_trace(points: list, sport: str = "") -> Optional[dict]:
-    """Repli sans Intervals : vitesse et altitude recalculées depuis le tracé GPS (un point tous les 10 m)."""
+    """Repli sans Intervals : vitesse et altitude recalculées depuis le tracé GPS (un point tous les 10 m).
+    Les points sans heure sont ignorés : sans temps, ni vitesse ni découpage ne peuvent se calculer."""
+    points = [p for p in points if len(p) > 3 and p[3] is not None]
     if len(points) < 10:
         return None
     temps, dist, alt = [], [], []
@@ -800,9 +804,9 @@ def _depuis_trace(points: list, sport: str = "") -> Optional[dict]:
     for i, p in enumerate(points):
         if i:
             cumul += cs._distance_m(points[i - 1], p)
-        temps.append(p[3] if len(p) > 3 and p[3] is not None else i)
+        temps.append(p[3])
         dist.append(cumul)
-        alt.append(p[2] if len(p) > 2 else None)
+        alt.append(p[2])
     # Vitesse lissée sur ±15 s
     vit = []
     for i in range(len(points)):
@@ -840,7 +844,7 @@ def seance_brute(user: Utilisateur, act: Activite, points_trace: Optional[list])
 def flux_seance(user: Utilisateur, act: Activite, points_trace: Optional[list]) -> dict:
     """Courbes d'une séance : tous les flux d'Intervals.icu s'ils sont disponibles
     (FC, vitesse, cadence, altitude, oscillation verticale, foulée…), sinon ceux du tracé GPS.
-    Retourne {source, temps, distance, series: [{cle, nom, unite, couleur, data}], avertissement?}."""
+    Retourne {source, temps, distance, series: [{cle, nom, unite, couleur, data}], sans_heures?, avertissement?}."""
     cle_cache = (user.id, act.id)
     deja = _CACHE_FLUX.get(cle_cache)
     if deja and datetime.utcnow() - deja[0] < _CACHE_DUREE:
@@ -863,6 +867,8 @@ def flux_seance(user: Utilisateur, act: Activite, points_trace: Optional[list]) 
         res = _depuis_trace(points_trace, act.sport)
     if res is None:
         res = {"source": None, "temps": [], "distance": None, "series": []}
+        if points_trace and not any(len(p) > 3 and p[3] is not None for p in points_trace):
+            res["sans_heures"] = True
     brut = res.pop("_brut", None)
     if brut:
         _CACHE_BRUT.pop(cle_cache, None)
