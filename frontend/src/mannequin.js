@@ -425,7 +425,7 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, su
   const camAnim = { ...(deDos ? { az: -0.8, el: 0.3 } : DEPART), ...anim.camera };
   for (const pose of Object.values(prep.poses)) {
     const sq = placer(pose);
-    points.push(sq.B, sq.E, sq.E.clone().addScaledVector(sq.t, 0.37));
+    points.push(sq.B, sq.E, sq.E.clone().addScaledVector(sq.t, 0.39));
     for (const k of Object.values(sq.cotes)) points.push(k.coude, centreMain(k), k.K, k.O, k.talon);
   }
   const mini = points.reduce((a, p) => a.min(p), points[0].clone());

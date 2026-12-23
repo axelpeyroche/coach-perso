@@ -52,7 +52,7 @@ export default function LecteurMouvement({ nom, animation, onClose, bandeau = nu
     import("../mannequin.js").then(({ creerScene }) => {
       if (fini || !boite.current) return;
       scene.current = creerScene(boite.current, animation, {
-        silhouette, piedsNus: piedsNus(nom, animation), marge: avecBandeau.current ? 0.54 : 0.64,
+        silhouette, piedsNus: piedsNus(nom, animation), marge: avecBandeau.current ? 0.54 : 0.6,
         // « Descente · 2 s » : la durée est déjà donnée par le décompte
         surPhase: (l) => setPhase(l.split(" · ").filter((x) => !/^\d+(,\d+)? s$/.test(x)).join(" · ")),
         // Personnage introuvable après trois essais : on le dit au lieu de laisser le décor vide

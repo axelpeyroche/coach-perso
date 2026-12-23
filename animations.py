@@ -184,7 +184,7 @@ EXTENSION_COUCHE = {
     "poses": {
         "haut": {"bassin": [0, 0.11, 0], "epaules": [-0.52, 0.13, 0], "devant": [0, 1, 0], "p": [0.42, 0.08, 0.15],
                  "m": [-0.58, 0.68, 0.17], "coude": [0.3, 1, 0], "prise": [1, 0, 0]},
-        "bas": {"m": [-0.78, 0.24, 0.275]},
+        "bas": {"m": [-0.78, 0.24, 0.275], "prise": [-1, 0.5, 0]},
     },
     "phases": [["bas", 2.0, "Descente vers le front · 2 s"], ["bas", 0.3, "Coudes pointés au plafond"],
                ["haut", 1.0, "Extension · 1 s"], ["haut", 0.4, "Bras tendus"]],
@@ -311,12 +311,14 @@ ROWING = {
 }
 
 
-def _curl(prise, en_bas, en_haut, consignes):
-    bas = {**DEBOUT, "m": en_bas}
-    if prise:
-        bas["prise"] = prise
+def _curl(prise_bas, prise_haut, en_bas, en_haut, consignes):
+    # En bas, le coude pointe vers l'arrière : sans cela, l'avant-bras tournait d'un quart de tour
+    bas = {**DEBOUT, "m": en_bas, "coude": [-1, -0.05, 0.12], "prise": prise_bas}
+    haut = {"m": en_haut, "coude": [-0.3, -1, 0.15]}
+    if prise_haut:
+        haut["prise"] = prise_haut
     return {
-        "poses": {"bas": bas, "haut": {"m": en_haut, "coude": [-0.3, -1, 0.15]}},
+        "poses": {"bas": bas, "haut": haut},
         "phases": [["haut", 1.0, "Montée · 1 s"], ["haut", 0.3, "Contraction"],
                    ["bas", 2.0, "Descente · 2 s"], ["bas", 0.4, "Bras tendus, coudes fixes"]],
         "consignes": consignes,
@@ -324,12 +326,12 @@ def _curl(prise, en_bas, en_haut, consignes):
     }
 
 
-CURL_MARTEAU = _curl(None, [0.10, 0.92, 0.28], [0.25, 1.34, 0.24], [
+CURL_MARTEAU = _curl([1, 0, 0], [-0.35, 1, 0], [0.10, 0.92, 0.28], [0.25, 1.34, 0.24], [
     "Pouces vers le haut pendant tout le mouvement",
     "Coudes collés au buste, épaules immobiles",
     "Pas d'élan du buste",
 ])
-CURL_BICEPS = _curl([0, 0, 1], [0.092, 0.92, 0.26], [0.263, 1.335, 0.245], [
+CURL_BICEPS = _curl([0, 0, 1], None, [0.092, 0.92, 0.26], [0.263, 1.335, 0.245], [
     "Paumes vers le haut",
     "Coudes collés au buste, épaules immobiles",
     "Descente lente jusqu'aux bras tendus",
@@ -701,7 +703,7 @@ def catalogue(db: Session, utilisateur_id: int) -> dict[str, dict]:
     """Catalogue de base + animations de l'utilisateur (prioritaires)."""
     res = dict(BASE)
     for a in db.query(Animation).filter(Animation.utilisateur_id == utilisateur_id).all():
-        res[a.cle] = en_supination(a.cle, derriere_la_barre(avec_muscles(a.cle, json.loads(a.donnees))))
+        res[a.cle] = ajuster(a.cle, json.loads(a.donnees))
     return res
 
 
@@ -801,8 +803,44 @@ def en_supination(k: str, anim: dict) -> dict:
     return {**anim, "poses": {**anim["poses"], nom: {**premiere, "paume": [-d[0], -d[1], -d[2]]}}}
 
 
+# Mains libres : (nom, {pose: (prise, paume)}), « * » pour les autres poses. Sans prise ni paume données,
+# les mains tendues devant tournaient paumes vers le haut.
+_DEVANT = ([0, 0, -1], [0, -1, 0])    # bras tendus devant, paumes vers le sol
+_COTES = ([0, 0, -1], [1, 0, 0])      # bras lancés vers le haut ou l'arrière, paumes vers l'avant
+MAINS_LIBRES = [
+    (r"burpee", {"debout": ([1, 0, 0], [0, 0, -1]), "saut": _COTES, "accroupi": (None, [0, -1, 0]),
+                 "envol": (None, [0, -1, 0]), "planche": (None, [0, -1, 0])}),
+    (r"sit up", {"*": ([-0.6, 1, 0], [0, 0, -1])}),    # paumes face à face, le long des cuisses
+    (r"squat|pistol", {"saut": _COTES, "dos": ([0, 0, -1], [1, -0.5, 0]), "*": _DEVANT}),
+]
+
+
+def mains_libres(k: str, anim: dict) -> dict:
+    """Oriente les mains qui ne tiennent rien, quand l'animation ne le dit pas."""
+    if "bulgare" in k or any(d.get("type") in ("haltere", "barre") for d in anim.get("decor") or []):
+        return anim
+    regle = next((r for motif, r in MAINS_LIBRES if re.search(motif, k)), None)
+    if not regle:
+        return anim
+    poses = {}
+    for nom, pose in anim["poses"].items():
+        prise, paume = regle.get(nom) or regle.get("*") or (None, None)
+        if any(c.startswith(("prise", "paume")) for c in pose):
+            prise = paume = None
+        poses[nom] = {**pose, **({"prise": list(prise)} if prise else {}), **({"paume": list(paume)} if paume else {})}
+    return {**anim, "poses": poses}
+
+
+def ajuster(k: str, anim: dict) -> dict:
+    """Corrections appliquées à la lecture des animations de l'utilisateur (rien n'est réécrit en base)."""
+    anim = mains_libres(k, en_supination(k, derriere_la_barre(avec_muscles(k, anim))))
+    if "sit up" in k:   # la consigne dit la même chose que le geste montré
+        anim["consignes"] = [c.replace("Mains croisées sur", "Bras tendus vers les genoux, ou croisés sur") for c in anim.get("consignes") or []]
+    return anim
+
+
 for _k in BASE:
-    BASE[_k] = avec_muscles(_k, BASE[_k])
+    BASE[_k] = mains_libres(_k, avec_muscles(_k, BASE[_k]))
 
 # Les animations du catalogue doivent passer la même validation que celles du plan
 for _k, _a in BASE.items():

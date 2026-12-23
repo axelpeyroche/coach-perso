@@ -27,7 +27,7 @@ const COIFFE = {
   femme: [[0.19, 0.07, 0.085], [0.27, 0.045, 0.103], [0.3, 0.042, 0.092], [0.371, -0.013, 0.038]],
 };
 // Où passe la barre dans la main, en part de la longueur poignet → base des doigts, et à quelle profondeur sous l'os
-const DECALAGE = 0.016;
+const DECALAGE = -0.003;
 // Épaisseur du corps autour des os, mesurée sur les deux maillages : vers l'avant, l'arrière et le côté, d'un bout à l'autre
 const rond = (...r) => [r, r, r];
 const FORMES = {
@@ -48,7 +48,7 @@ const FORMES = {
     bras: rond(0.05, 0.05, 0.05, 0.045, 0.04, 0.038), avantBras: rond(0.042, 0.042, 0.038, 0.034, 0.028, 0.025),
   },
 };
-export const LOGE = { tire: 0.96, appui: 0.76 };   // comme dans prises3d.js
+export const LOGE = { tire: 0.96, appui: 0.76 };   // écart entre la barre et la base des doigts, en part de l'épaisseur de la main
 
 // Coude ou genou : deux os de longueurs a et b entre S et la cible, plié du côté du pôle
 export function ik(S, cible, a, b, pole) {
@@ -402,7 +402,7 @@ export function creerContacts(anim, echantillons, { silhouette, piedsNus = false
         k.creux = k.W.clone().addScaledVector(k.doigts, 0.05); k.axe = k.prise;
         const P = (memoire[c] = paume(sq, c, memoire[c]));
         k.paume = P;
-        // La main est plus large du côté du pouce : l'haltère se décale d'autant pour que ses têtes la dégagent
+        // L’haltère se décale un peu le long de la poignée pour que ses deux têtes dégagent l’index et le petit doigt
         k.milieu = k.creux.clone().addScaledVector(unitaire(new Vector3().crossVectors(k.doigts, P)), c === "d" ? DECALAGE : -DECALAGE);
         const pas = contourner(sq, c, k.milieu, unitaire(k.axe, X));
         k.creux.add(pas); k.milieu.add(pas);

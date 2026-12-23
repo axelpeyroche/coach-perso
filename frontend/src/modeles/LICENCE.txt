@@ -1,0 +1,4 @@
+Mannequins 3D (homme, femme) : corps, peau, yeux, cils, sourcils, cheveux et chaussures tirés du projet MakeHuman
+https://static.makehumancommunity.org — licence CC0 1.0 (domaine public).
+Copyright (C) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier (versés au domaine public en septembre 2020).
+Vêtements, zones musculaires, prises des mains et fichiers compacts produits pour Mon Carnet.
