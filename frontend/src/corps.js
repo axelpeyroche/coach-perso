@@ -110,8 +110,13 @@ function preparer(buf, relief, zones, nom) {
 }
 export function charger(nom) {
   const s = sources[nom] ?? fichiers(nom);
-  charges[nom] ??= Promise.all([typeof s.bin === "string" ? fetch(s.bin).then((r) => r.arrayBuffer()) : s.bin, image(s.relief), image(s.zones)])
-    .then(([b, r, z]) => preparer(b, r, z, nom));
+  const binaire = () => (typeof s.bin === "string" ? fetch(s.bin).then((r) => { if (!r.ok) throw new Error(`Modèle ${r.status}`); return r.arrayBuffer(); }) : s.bin);
+  // Réseau faible (salle de sport) : trois essais. Un échec n'est jamais gardé, la prochaine ouverture réessaie
+  const essai = (attentes) => Promise.all([binaire(), image(s.relief), image(s.zones)]).catch((e) => {
+    if (!attentes.length) throw e;
+    return new Promise((ok) => setTimeout(ok, attentes[0])).then(() => essai(attentes.slice(1)));
+  });
+  charges[nom] ??= essai([800, 2500]).then(([b, r, z]) => preparer(b, r, z, nom)).catch((e) => { delete charges[nom]; throw e; });
   return charges[nom];
 }
 
@@ -203,7 +208,7 @@ export const TEINTES = { peau: 0xa67a62, cheveux: 0x1c1512, principal: 0xff2d1a,
 
 // muscles : en liste, le premier est le muscle principal, les suivants l'aident ; en { muscle: niveau de 0 à 1 }, un corps
 // neutre teinté de `couleur` selon chaque niveau. fantome : silhouette seule (position à atteindre)
-export function creerCorps(muscles = [], silhouette = "homme", { fantome = false, piedsNus = false, couleur = 0xf2542d } = {}) {
+export function creerCorps(muscles = [], silhouette = "homme", { fantome = false, piedsNus = false, couleur = 0xf2542d, surErreur } = {}) {
   const gradue = !Array.isArray(muscles);
   if (gradue) piedsNus = true;
   const femme = silhouette === "femme";
@@ -431,7 +436,7 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
     }
   }
 
-  charger(silhouette === "femme" ? "femme" : "homme").then(monter).catch(() => {});
+  charger(silhouette === "femme" ? "femme" : "homme").then(monter).catch(() => { if (!detruit) surErreur?.(); });
   return {
     mesh: groupe,
     noms: () => M && Object.entries(M.NO).reduce((l, [n, i]) => { l[i] = n; return l; }, []),   // contrôles

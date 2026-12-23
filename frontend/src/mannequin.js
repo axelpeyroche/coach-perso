@@ -263,7 +263,7 @@ function placerAxe(m, c, axe) {
   m.matrix.setPosition(c);
 }
 
-export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, silhouette, piedsNus, marge = 0.64 } = {}) {
+export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, surErreur, silhouette, piedsNus, marge = 0.64 } = {}) {
   const jetables = [];
   const garder = (x) => (jetables.push(x), x);
   const rendu = new WebGLRenderer({ antialias: true });
@@ -397,7 +397,7 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   }
 
   // --- Mannequin : une peau continue (corps.js) qui suit le squelette ---
-  const corps = garder({ ...creerCorps(anim.muscles ?? [], silhouette, { piedsNus }) });
+  const corps = garder({ ...creerCorps(anim.muscles ?? [], silhouette, { piedsNus, surErreur }) });
   corps.dispose = corps.detruire;
   sc.add(corps.mesh);
   // Fantôme : la position d'arrivée de la phase en cours

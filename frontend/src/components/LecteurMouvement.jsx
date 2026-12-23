@@ -48,12 +48,15 @@ export default function LecteurMouvement({ nom, animation, onClose, bandeau = nu
 
   useEffect(() => {
     let fini = false, minuteur;
+    setErreur(false);
     import("../mannequin.js").then(({ creerScene }) => {
       if (fini || !boite.current) return;
       scene.current = creerScene(boite.current, animation, {
         silhouette, piedsNus: piedsNus(nom, animation), marge: avecBandeau.current ? 0.54 : 0.64,
         // « Descente · 2 s » : la durée est déjà donnée par le décompte
         surPhase: (l) => setPhase(l.split(" · ").filter((x) => !/^\d+(,\d+)? s$/.test(x)).join(" · ")),
+        // Personnage introuvable après trois essais : on le dit au lieu de laisser le décor vide
+        surErreur: () => setErreur(true),
         // Avancement : écrit directement dans le DOM, sans rendu React à chaque image
         surProgres: (i, x, s) => {
           [...(frise.current?.children ?? [])].forEach((d, k) => { d.firstChild.style.transform = `scaleX(${k < i ? 1 : k === i ? x : 0})`; });
