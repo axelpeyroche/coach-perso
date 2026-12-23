@@ -13,6 +13,7 @@ from datetime import datetime
 
 import html
 import logging
+import mimetypes
 import os
 from pathlib import Path
 
@@ -209,6 +210,9 @@ _INDEX = _index_html() if _DIST is not None else ""
 def _page_interface():
     return HTMLResponse(_INDEX, headers={"Cache-Control": "no-cache"})
 
+
+# Type absent de la table de certains systèmes (image Docker slim) : sans lui, les photos du mannequin partent en binaire
+mimetypes.add_type("image/webp", ".webp")
 
 if _DIST is not None:
     @app.api_route("/{chemin:path}", methods=["GET", "HEAD"], include_in_schema=False)
