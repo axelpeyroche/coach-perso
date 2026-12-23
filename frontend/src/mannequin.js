@@ -293,6 +293,7 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, su
   sc.add(soleil, soleil.target);
   soleil.shadow.radius = 5;
   soleil.shadow.bias = -0.0004;
+  soleil.shadow.normalBias = 0.012; // sans lui, la lumière rasante strie le front et les joues
   const appoint = new DirectionalLight(0xfff1e4, 0.6);
   const contre = new DirectionalLight(0xd3c0ff, 2.4);
   sc.add(appoint, appoint.target, contre, contre.target);
@@ -654,6 +655,7 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, su
     // Les muscles sollicités brillent davantage pendant l'effort
     lueur += (effort - lueur) * Math.min(1, dt * 7);
     corps.lueur(0.12 + 0.5 * lueur);
+    corps.vivre(ecart);
     const sq = (dernierSq = placer(pose));
     poser(sq);
     voiler(sq, ecart);
@@ -679,6 +681,7 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, su
     allerA: (x) => { t = x; enPause = true; },
     cadrer: (a, e, r, c) => { [az, el, R] = [a, e, r]; cible.copy(c); touche = true; transition = null; },
     etat: () => dernierSq,
+    paupieres: corps.paupieres,
     duree: prep.total,
     detruire: () => {
       cancelAnimationFrame(raf);

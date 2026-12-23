@@ -61,6 +61,7 @@ export default function CorpsNiveaux({ niveaux, silhouette = "homme", couleur = 
       dernier = ts;
       if (!pris && !fixe) angle += d * 0.0008;
       tour.rotation.y = angle;
+      corps.vivre(d / 1000);
       rendu.render(sc, cam);
       image = requestAnimationFrame(boucle);
     };

@@ -7,6 +7,7 @@ import {
 } from "three";
 import { cadrePied, CHAUSSURE, paume, SEMELLE, tourChaussure } from "./contacts.js";
 import { PRISES } from "./prises3d.js";
+import { CHEVEUX, creerCoiffe, creerRegard, GLSL_REFLET, glslTete } from "./tete.js";
 
 // Debout, bras écartés du corps, jambes légèrement ouvertes
 export const REPOS = {
@@ -46,7 +47,7 @@ const balance = (de, vers) => new Quaternion().setFromUnitVectors(de, vers);
 
 // --- Chargement (une fois) ---
 // Deux corps : « homme » et « femme » (même squelette, mêmes zones)
-const fichiers = (n) => ({ bin: `/modeles/${n}.bin`, relief: `/modeles/${n}-relief.jpg`, zones: `/modeles/${n}-zones.png` });
+const fichiers = (n) => ({ bin: `/modeles/${n}.bin?v=2`, relief: `/modeles/${n}-relief.jpg`, zones: `/modeles/${n}-zones.png` });
 const sources = {}, charges = {};
 // Page autonome : bin peut être un ArrayBuffer, les images des adresses data:
 export function sourcesModele(s, nom = "homme") { sources[nom] = { ...fichiers(nom), ...s }; delete charges[nom]; }
@@ -62,9 +63,7 @@ function preparer(buf, relief, zones, nom) {
   const pos = bloc("pos", Float32Array, 4);
   // Yeux : direction de chaque point depuis le centre du globe (l'iris se dessine dans le matériau)
   const oeil = new Float32Array(e.nv * 3);
-  const finYeux = e.cheveux ?? e.nv;
-  for (let i = finYeux; i < e.nv; i++) oeil[3 * i] = 2;      // cheveux : repère hors de la sphère unité
-  for (let i = e.corps; i < finYeux; i++) {
+  for (let i = e.corps; i < e.nv; i++) {
     const c = e.yeux[pos[3 * i + 2] < 0 ? 0 : 1].c;
     const d = new Vector3(pos[3 * i] - c[0], pos[3 * i + 1] - c[1], pos[3 * i + 2] - c[2]).normalize();
     oeil.set([d.x, d.y, d.z], 3 * i);
@@ -106,7 +105,7 @@ function preparer(buf, relief, zones, nom) {
     Object.assign(R.cotes[c], { barre: G.map((_, i) => ({ G: new Vector3(...G[i]), doigts: D[i], pouce: P[i] })), plat });
   }
   return { e, A, R, pos, oeil, idZone, T, relief, nor: bloc("nor", Float32Array, 4), uv: bloc("uv", Float32Array, 4), ios: bloc("os", Uint8Array, 1),
-           poids: bloc("poids", Uint8Array, 1), tri: bloc("tri", Uint16Array, 2), NO: Object.fromEntries(e.os.map((n, i) => [n, i])) };
+           poids: bloc("poids", Uint8Array, 1), tri: bloc("tri", Uint16Array, 2), cuir: bloc("cuir", Float32Array, 4), poils: bloc("poils", Float32Array, 4), NO: Object.fromEntries(e.os.map((n, i) => [n, i])) };
 }
 export function charger(nom) {
   const s = sources[nom] ?? fichiers(nom);
@@ -204,7 +203,7 @@ function chaussures(NO) {
   return g;
 }
 
-export const TEINTES = { peau: 0xa67a62, cheveux: 0x1c1512, principal: 0xff2d1a, appui: 0xff9a1f, tissu: 0x35343f, accent: 0xaf52de, bord: 0xb9a7ff };
+export const TEINTES = { peau: 0xa67a62, principal: 0xff2d1a, appui: 0xff9a1f, tissu: 0x35343f, accent: 0xaf52de, bord: 0xb9a7ff };
 
 // muscles : en liste, le premier est le muscle principal, les suivants l'aident ; en { muscle: niveau de 0 à 1 }, un corps
 // neutre teinté de `couleur` selon chaque niveau. fantome : silhouette seule (position à atteindre)
@@ -213,7 +212,8 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
   if (gradue) piedsNus = true;
   const femme = silhouette === "femme";
   const groupe = new Group(), lueur = { value: 0.25 }, opacite = { value: 0 }, paumes = {}, jetables = [];
-  let M = null, os = null, attente = null, detruit = false;
+  const regard = fantome ? null : creerRegard();
+  let M = null, os = null, coiffe = null, attente = null, detruit = false;
 
   function monter(modele) {
     if (detruit) return;
@@ -268,7 +268,10 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
     const zones = gradue ? masqueGradue(M, muscles) : masque(M, muscles);
     jetables.push(relief, zones);
     const commun = { uPrincipal: { value: new Color(gradue ? couleur : TEINTES.principal) }, uAppui: { value: new Color(TEINTES.appui) }, uAccent: { value: new Color(TEINTES.accent) },
-      uCheveux: { value: new Color(TEINTES.cheveux) }, uBord: { value: new Color(TEINTES.bord) }, uLueur: lueur, uMasque: { value: zones } };
+      uRacine: { value: new Color(gradue ? 0x1d1c1e : CHEVEUX[femme ? "femme" : "homme"].racine) }, uClin: regard.clin, uRegard: regard.regard, uBord: { value: new Color(TEINTES.bord) }, uLueur: lueur, uMasque: { value: zones } };
+    coiffe = creerCoiffe(M, femme, { gris: gradue, clin: regard.clin, accent: TEINTES.accent });
+    groupe.add(coiffe.groupe);
+    const tete = glslTete(M, femme);
     const matiere = (options, { sommet = "", couleur }) => {
       const mat = new MeshStandardMaterial(options);
       mat.customProgramCacheKey = () => sommet + couleur;   // sinon deux tissus partagent le même programme
@@ -278,24 +281,28 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
           .replace("#include <begin_vertex>", `#include <begin_vertex>\nvOeil = oeil; vRepos = position;\n${sommet}`);
         sh.fragmentShader = sh.fragmentShader
           .replace("#include <common>", `#include <common>
-            varying vec3 vOeil; varying vec3 vRepos; uniform sampler2D uMasque; uniform vec3 uPrincipal, uAppui, uAccent, uCheveux, uBord; uniform float uLueur;
-            vec3 gFeu; float gOeil; float gCheveu;
-            float alea(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
+            varying vec3 vOeil; varying vec3 vRepos; uniform sampler2D uMasque; uniform vec3 uPrincipal, uAppui, uAccent, uBord; uniform float uLueur;
+            vec3 gFeu; float gOeil;
+            float alea(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+            ${tete}`)
           .replace("#include <color_fragment>", `#include <color_fragment>
-            gCheveu = step(2.0, dot(vOeil, vOeil));
-            gOeil = step(0.25, dot(vOeil, vOeil)) * (1.0 - gCheveu);
-            float creux = texture2D(normalMap, vNormalMapUv).b;
-            vec2 zone = texture2D(uMasque, vNormalMapUv).rg * (1.0 - gOeil) * (1.0 - gCheveu) * (1.0 - 0.45 * smoothstep(0.05, 0.5, creux));
+            gOeil = step(0.25, dot(vOeil, vOeil)); gPaup = 0.0; gBouche = 0.0;
+            float tete = smoothstep(1.50, 1.58, vRepos.y), face = tete * smoothstep(-0.03, 0.03, vRepos.x);
+            float creux = texture2D(normalMap, vNormalMapUv).b * (1.0 - 0.4 * tete - 0.5 * face);
+            vec2 zone = texture2D(uMasque, vNormalMapUv).rg * (1.0 - gOeil) * (1.0 - 0.45 * smoothstep(0.05, 0.5, creux));
             ${couleur}`)
-          .replace("#include <normal_fragment_maps>", `if (gOeil + gCheveu < 0.5) {
-              vec3 mapN = vec3((texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale, 0.0);
+          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.16, gOeil * (1.0 - gPaup)) + 0.4 * gBouche;")
+          .replace("#include <normal_fragment_maps>", `if (gOeil < 0.5) {
+              // Relief sculpté : plein sur le corps, adouci sur le visage
+              vec3 mapN = vec3((texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale * (1.0 - 0.6 * tete - 0.38 * face), 0.0);
               mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));
               normal = normalize(tbn * mapN);
             }`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
             totalEmissiveRadiance += gFeu * uLueur;
             float ras = 1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewPosition)));
-            totalEmissiveRadiance += uBord * 0.16 * ras * ras * ras;`);
+            totalEmissiveRadiance += uBord * 0.16 * ras * ras * ras * (1.0 - gOeil) * (1.0 - 0.85 * max(face, smoothstep(1.62, 1.67, vRepos.y))) * (1.0 - gBouche);
+            ${GLSL_REFLET}`);
       };
       return mat;
     };
@@ -303,10 +310,8 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
       peau(geo, matiere({ color: 0xd9dade, roughness: 0.56, normalMap: relief, normalScale: new Vector2(1, 1) }, { couleur: `
         gFeu = uPrincipal * zone.r;
         vec3 chair = mix(diffuseColor.rgb, uPrincipal, zone.r * 0.94) * (1.0 - 0.5 * creux);
-        vec3 regard = normalize(vOeil + vec3(1e-5));
-        vec3 globe = mix(vec3(0.9), vec3(0.3, 0.32, 0.36), smoothstep(0.895, 0.915, regard.x));
-        globe = mix(globe, vec3(0.03), smoothstep(0.972, 0.982, regard.x));
-        diffuseColor.rgb = mix(mix(chair, globe, gOeil), vec3(0.17, 0.15, 0.14), gCheveu);` }));
+        vec3 base = diffuseColor.rgb;
+        diffuseColor.rgb = gOeil > 0.5 ? regarder(normalize(vOeil), sign(vRepos.z), base, vec3(0.10, 0.11, 0.13), vec3(0.24, 0.26, 0.30), vec3(0.66)) : chair;` }));
       if (attente) appliquer(...attente);
       return;
     }
@@ -319,18 +324,13 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
       ${nus ? "" : "if (vRepos.y < 0.07) discard;"}
       ${feu}
       vec3 chair = diffuseColor.rgb * (1.0 - 0.55 * creux);
-      ${femme ? "" : `// Coupe courte : du front à la nuque
-      float ligne = 1.735 + 0.35 * min(0.0, vRepos.x - 0.02) + 0.02 * smoothstep(0.03, 0.075, abs(vRepos.z)) - 0.35 * max(0.0, 0.0 - vRepos.x) ;
-      float ras0 = smoothstep(-0.012, 0.016, vRepos.y - ligne + 0.006 * (alea(vRepos * 700.0) - 0.5)) * step(1.55, vRepos.y) * (1.0 - gOeil);
-      chair = mix(chair, uCheveux * (0.75 + 0.5 * alea(vRepos * 900.0)), ras0 * 0.88);`}
+      chair = visage(chair, vRepos);
       chair = mix(chair, teinte, smoothstep(0.0, 0.75, force) * 0.95);
-      vec3 regard = normalize(vOeil + vec3(1e-5));
-      vec3 globe = mix(vec3(0.85), vec3(0.16, 0.1, 0.06), smoothstep(0.895, 0.915, regard.x));
-      globe = mix(globe, vec3(0.02), smoothstep(0.972, 0.982, regard.x));
-      diffuseColor.rgb = mix(mix(chair, globe, gOeil), uCheveux, gCheveu);` }));
+      vec3 base = diffuseColor.rgb;
+      diffuseColor.rgb = gOeil > 0.5 ? regarder(normalize(vOeil), sign(vRepos.z), base, vec3(0.065, 0.032, 0.016), vec3(0.23, 0.115, 0.045), vec3(0.60, 0.55, 0.51)) : chair;` }));
     // Vêtements : la même surface, décollée du corps, gardée seulement là où il y a du tissu
     const tissu = (sommet, garde, extra) => peau(geo, matiere({ color: TEINTES.tissu, roughness: 0.92, normalMap: relief, normalScale: new Vector2(0.35, 0.35), side: DoubleSide },
-      { sommet, couleur: `if (gOeil + gCheveu > 0.5 || !(${garde})) discard;\n${feu}\nvec3 etoffe = diffuseColor.rgb;\n${extra}\ndiffuseColor.rgb = mix(etoffe, teinte, force * 0.62); gFeu *= 0.6;` }));
+      { sommet, couleur: `if (gOeil > 0.5 || !(${garde})) discard;\n${feu}\nvec3 etoffe = diffuseColor.rgb;\n${extra}\ndiffuseColor.rgb = mix(etoffe, teinte, force * 0.62); gFeu *= 0.6;` }));
     tissu("transformed += normal * (0.005 + 0.011 * smoothstep(0.86, 0.72, position.y) + 0.002 * sin(position.y * 60.0 + position.x * 40.0) * smoothstep(0.95, 0.8, position.y));",
       `vRepos.y > ${femme ? "0.76" : "0.715"} && vRepos.y < ${femme ? "1.03" : "1.035"} && abs(vRepos.z) < 0.3`,
       `float bande = smoothstep(0.004, 0.0, abs(vRepos.x + 0.03) - 0.013) * step(0.13, abs(vRepos.z)); etoffe = mix(etoffe, uAccent, bande);
@@ -372,7 +372,9 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
     mettre("spine_01", tronc(0.3)); mettre("spine_02", tronc(0.7)); mettre("spine_03", DC);
     const DN = delta(qC.clone().slerp(qT, 0.5), A.neck_01, A.neck_01.clone().applyMatrix4(DC));
     mettre("neck_01", DN);
-    mettre("Head", delta(qT, A.Head, A.Head.clone().applyMatrix4(DN)));
+    const DT = delta(qT, A.Head, A.Head.clone().applyMatrix4(DN));
+    mettre("Head", DT);
+    if (coiffe) { coiffe.groupe.matrix.copy(DT); coiffe.groupe.matrixWorldNeedsUpdate = true; }
 
     for (const c of ["d", "g"]) {
       const k = sq.cotes[c], r = R.cotes[c], n = r.n, f = serre[c] ?? 0.35, tient = k.mode === "barre" || k.mode === "haltere";
@@ -442,11 +444,14 @@ export function creerCorps(muscles = [], silhouette = "homme", { fantome = false
     noms: () => M && Object.entries(M.NO).reduce((l, [n, i]) => { l[i] = n; return l; }, []),   // contrôles
     lueur: (x) => { lueur.value = x; },
     opacite: (x) => { opacite.value = x; groupe.visible = x > 0.004; },
+    // Clignements et petits mouvements des yeux, en temps réel (même quand le mouvement est en pause)
+    vivre: (dt) => regard?.vivre(dt),
+    paupieres: (x) => regard?.forcer(x),   // contrôles : 0 ouvertes, 1 fermées
     // serre : fermeture de chaque main, de 0 (à plat) à 1 (poing serré sur une barre)
     poser(sq, serre = {}) {
       if (M) appliquer(sq, serre);
       else attente = [sq, serre];
     },
-    detruire() { detruit = true; for (const j of jetables) j.dispose(); },
+    detruire() { detruit = true; for (const j of jetables) j.dispose(); coiffe?.detruire(); },
   };
 }

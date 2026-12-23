@@ -20,6 +20,12 @@ export const GABARIT = {
   homme: { main: 0.116, paume: 0.038, avant: [0.055, 0.015, 0.114], pied: [-0.087, 0.086], talon: 0.0541, creux: [0.015, 0.0215], coude: 0.07, marge: 0.028, pouce: [0.095, 0.125] },
   femme: { main: 0.087, paume: 0.016, avant: [0.062, 0.015, 0.111], pied: [-0.076, 0.071], talon: 0.0549, creux: [0.009, 0.016], coude: 0.055, marge: 0.042, pouce: [0.068, 0.103] },
 };
+// Visage, crâne coiffé et chignon, à tenir à l'écart de la barre : hauteur depuis la nuque, avancée, rayon
+const NUQUE = 0.068, COU = 0.073;   // de la base du cou à la nuque, puis au crâne
+const COIFFE = {
+  homme: [[0.19, 0.09, 0.09], [0.27, 0.075, 0.101], [0.305, 0.078, 0.09]],
+  femme: [[0.19, 0.07, 0.085], [0.27, 0.045, 0.103], [0.3, 0.042, 0.092], [0.371, -0.013, 0.038]],
+};
 // Où passe la barre dans la main, en part de la longueur poignet → base des doigts, et à quelle profondeur sous l'os
 const DECALAGE = 0.016;
 // Épaisseur du corps autour des os, mesurée sur les deux maillages : vers l'avant, l'arrière et le côté, d'un bout à l'autre
@@ -63,7 +69,7 @@ export function lireDecor(anim) {
     if (d.type === "barre" && d.a && d.b) {
       const a = v3(d.a), b = v3(d.b);
       barres.push({ a, b, axe: unitaire(b.clone().sub(a)), l: a.distanceTo(b) });
-      tige(a, b, RAYON.barre);
+      tige(a, b, RAYON.barre); barres.at(-1).solide = solides.at(-1);
       if (d.poteaux !== false) for (const e of [a, b]) {
         tige(new Vector3(e.x, 0, e.z), new Vector3(e.x, e.y + 0.02, e.z), RAYON.poteau);
         pave(new Vector3(e.x, 0.009, e.z), [2 * RAYON.embase, 0.018, 2 * RAYON.embase]);
@@ -462,6 +468,20 @@ export function creerContacts(anim, echantillons, { silhouette, piedsNus = false
     sq.plateau = { c: c.addScaledVector(w, -0.064), axe: w };
   }
 
+  // Barre vue de la tête : avancée x, et place à lui laisser selon la hauteur où elle passe. Le cou suit à moitié la tête
+  const passage = (sq, { l, f, r, b }) => {
+    const c = sq.E.clone().addScaledVector(sq.uC, NUQUE).addScaledVector(unitaire(sq.uC.clone().add(sq.t), sq.t), COU).addScaledVector(sq.t, l - NUQUE - COU).addScaledVector(sq.nT, f);
+    const d = b.a.clone().sub(c); d.addScaledVector(b.axe, -d.dot(b.axe));
+    const R = r + RAYON.barre + 0.003, y = Math.abs(d.dot(sq.t)) / R, a = Math.min(1, Math.max(0, (2.2 - y) / 1.2));
+    return { x: d.dot(sq.nT), place: R * Math.max(0, 1 - (y / 1.8) ** 2) ** 2, poids: a * a * (3 - 2 * a) };
+  };
+  const devant = barres.filter((b) => Math.abs(b.axe.z) > 0.7), horsBarre = solides.filter((s) => !devant.some((b) => b.solide === s));
+  const coiffe = devant.flatMap((b) => COIFFE[silhouette === "femme" ? "femme" : "homme"].map(([l, f, r]) => {
+    const v = { l, f, r, b, cote: 1 };
+    v.cote = echantillons.reduce((t, sq) => { const p = passage(sq, v); return t + p.x * p.poids; }, 0) < 0 ? -1 : 1;
+    return v;
+  }));
+
   // La tête s'écarte du sol, de l'assise ou de la barre au lieu d'y entrer
   function tete(sq) {
     // Crâne puis visage (nez et menton dépassent vers l'avant)
@@ -469,9 +489,14 @@ export function creerContacts(anim, echantillons, { silhouette, piedsNus = false
       const [l, f, r] = n % 2 ? [0.195, 0.06, 0.1] : [0.245, 0, 0.112];
       const c = sq.E.clone().addScaledVector(sq.t, l).addScaledVector(sq.nT, f), d = new Vector3();
       if (c.y < r) d.y += r - c.y;
-      for (const s of solides) { const e = enfoncement(s, c, r); if (e) d.addScaledVector(e.vers, e.prof); }
+      for (const s of horsBarre) { const e = enfoncement(s, c, r); if (e) d.addScaledVector(e.vers, e.prof); }
       if (d.lengthSq() < 1e-6) continue;
       sq.t = c.add(d).addScaledVector(sq.nT, -f).sub(sq.E).normalize(); sq.nT = unitaire(orth(sq.nT, sq.t), sq.nC);
+    }
+    // Cheveux et barre : la tête s'incline peu à peu, toujours du même côté, pour laisser passer la barre
+    for (let n = 0; n < 3; n++) for (const v of coiffe) {
+      const p = passage(sq, v), manque = (p.place - v.cote * p.x) * p.poids;
+      if (manque > 1e-4) { sq.t = sq.t.clone().addScaledVector(sq.nT, (-v.cote * manque) / (v.l - NUQUE - COU / 2)).normalize(); sq.nT = unitaire(orth(sq.nT, sq.t), sq.nC); }
     }
   }
 
