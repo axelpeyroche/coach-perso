@@ -80,7 +80,9 @@ function lireExercice(numero, nomBrut, reste) {
     reps = segments[0];
   }
   segments.slice(1).forEach((seg, i, tab) => {
-    if (i === tab.length - 1 && RE_DUREE.test(seg)) recup = fmtRecup(seg);
+    // « 1'30 », mais aussi « repos 60 s », « récup 2 min », « 60 s de repos »
+    const duree = seg.replace(/^(?:repos|récup(?:ération)?)\s*(?:de\s+|:\s*)?|\s+de\s+(?:repos|récup(?:ération)?)$/i, "");
+    if (i === tab.length - 1 && RE_DUREE.test(duree)) recup = fmtRecup(duree);
     else notes.push(seg);
   });
   if (phraseSuite) notes.push(phraseSuite);

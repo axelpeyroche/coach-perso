@@ -4,18 +4,20 @@
 // Les coudes et les genoux se placent seuls (cinématique inverse à deux os).
 // Repère : mètres, y vers le haut, sol en y = 0 ; debout face à +x, la droite est en +z.
 import {
-  ACESFilmicToneMapping, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DirectionalLight,
-  Group, HemisphereLight, Matrix4, Mesh, MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera,
-  Points, PointsMaterial, SRGBColorSpace, Scene, Vector3, WebGLRenderer,
+  ACESFilmicToneMapping, BoxGeometry, CanvasTexture, CatmullRomCurve3, ConeGeometry, CircleGeometry, CylinderGeometry, DirectionalLight,
+  Group, HemisphereLight, Matrix4, Quaternion, Mesh, MeshBasicMaterial, MeshStandardMaterial, PCFSoftShadowMap, PMREMGenerator, PerspectiveCamera,
+  SRGBColorSpace, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer,
 } from "three";
-import { creerCorps } from "./corps.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { centreMain, creerContacts, ik, lireDecor, reperesChaise, support } from "./contacts.js";
+import { creerCorps, TEINTES } from "./corps.js";
 
 export const TRONC = 0.52, BRAS = 0.3, AVANT_BRAS = 0.27, CUISSE = 0.45, TIBIA = 0.45, EPAULES = 0.212, HANCHES = 0.114;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1);
 const FOV = 32;
 const DEPART = { az: 0.62, el: 0.2 };
 // Angles proposés par le bouton « Changer d'angle » : face, profil, autre profil, dessus
-const ANGLES = [[Math.PI / 2, 0.08], [0, 0.15], [Math.PI, 0.35], [0.62, 1.35]];
+export const VUES = { face: [Math.PI / 2, 0.08], profil: [0, 0.12], dos: [-Math.PI / 2 - 0.35, 0.16], dessus: [0.62, 1.35] };
 // Raccourcis symétriques : la valeur donnée vaut pour la droite, la gauche est son miroir (z → -z)
 const SYM = {
   m: ["mg", "md"], p: ["pg", "pd"], coude: ["coude_g", "coude_d"], genou: ["genou_g", "genou_d"],
@@ -70,6 +72,29 @@ function deplier(pose, cote = 1) {
   return r;
 }
 
+// Passage d'une position à l'autre : les os tournent ensemble, sans bascule. Chaque membre garde un plan de pliage qui suit
+// son axe, et la main tourne avec l'avant-bras (ou reste posée quand la pose donne ses doigts aux deux bouts).
+const M4 = new Matrix4();
+const repere = (a, b) => new Quaternion().setFromRotationMatrix(M4.makeBasis(a, b, new Vector3().crossVectors(a, b)));
+function suivre(T, nom, d) {
+  const [a, b] = [T.a.axes[nom], T.b.axes[nom]];
+  const e0 = a[1].clone().applyQuaternion(new Quaternion().setFromUnitVectors(a[0], d)), e1 = b[1].clone().applyQuaternion(new Quaternion().setFromUnitVectors(b[0], d));
+  let angle = Math.atan2(new Vector3().crossVectors(e0, e1).dot(d), e0.dot(e1));
+  const ref = (T.refs[nom] ??= angle);
+  while (angle - ref > Math.PI) angle -= 2 * Math.PI;
+  while (ref - angle > Math.PI) angle += 2 * Math.PI;
+  return e0.applyAxisAngle(d, angle * T.k);
+}
+// Bras levé puis baissé (saut, burpee) : la main fait le tour par l'avant au lieu de passer en ligne droite à travers l'épaule
+function viser(T, nom, S, cible, devant) {
+  const [a, b] = [T.a.axes[nom][0], T.b.axes[nom][0]], k = T.k;
+  if (a.dot(b) > -0.2) return cible;
+  const cote = nom.at(-1), long = T.a.cotes[cote].W.distanceTo(T.a.cotes[cote].S) * (1 - k) + T.b.cotes[cote].W.distanceTo(T.b.cotes[cote].S) * k;
+  const m = unitaire(a.clone().add(b).multiplyScalar(0.5).addScaledVector(devant, 0.6)), q = (x, y, t) => x.clone().applyQuaternion(new Quaternion().slerp(new Quaternion().setFromUnitVectors(x, y), t));
+  return S.clone().addScaledVector(q(q(a, m, k), q(m, b, k), k), long);
+}
+const tourner = (T, nom, q) => { const r = q.clone().multiply(T.a.relatifs[nom].clone().slerp(T.b.relatifs[nom], T.k)); return [X.clone().applyQuaternion(r), Y.clone().applyQuaternion(r)]; };
+
 function melanger(a, b, k) {
   const r = {};
   for (const cle of new Set([...Object.keys(a), ...Object.keys(b)])) {
@@ -92,11 +117,35 @@ export function preparer(anim) {
   const phases = (anim.phases ?? []).filter((ph) => poses[ph[0]]).map(([pose, duree, libelle]) => ({ pose, duree: Math.max(0.1, +duree || 1), libelle: libelle ?? "" }));
   if (!phases.length) phases.push({ pose: brutes[0]?.[0], duree: 1, libelle: "" });
   const total = phases.reduce((s, ph) => s + ph.duree, 0);
-  return { poses, phases, total };
+  // Ce qu'une position ne précise pas prend la valeur qu'elle a vraiment, sinon le corps sauterait au changement de phase
+  const cles = new Set(Object.values(poses).flatMap(Object.keys)), bouts = {}, passages = {};
+  const { solides } = lireDecor(anim);
+  for (const [nom, p] of Object.entries(poses)) {
+    // Pied posé sur une caisse ou une assise : à plat dessus, comme au sol
+    let sq = squelette(p);
+    for (const c of ["d", "g"]) if (!p["orteils_" + c]) {
+      const { A, O } = sq.cotes[c], h = support(solides, A, 0.02, 0.05), v = O.clone().sub(A).setY(0);
+      if (h > 0.02 && A.y - h < 0.13) p["orteils_" + c] = A.clone().addScaledVector(unitaire(v, horizontal(sq.n), X), 0.13).setY(h + 0.02).toArray();
+    }
+    sq = bouts[nom] = squelette(p);
+    const vraies = { flexion: 0, epaules: sq.E.toArray() };
+    for (const c of ["d", "g"]) { const k = sq.cotes[c]; Object.assign(vraies, { ["m" + c]: k.W.toArray(), ["p" + c]: k.A.toArray() }); }
+    for (const [c, v] of Object.entries(vraies)) if (cles.has(c) && p[c] == null) p[c] = v;
+    for (const c of ["d", "g"]) if (cles.has("orteils_" + c) || !(sq.cotes[c].A.y < 0.15)) p["orteils_" + c] ??= sq.cotes[c].O.toArray();
+  }
+  // Pied en l'air dans une position : ses orteils sont donnés dans toutes, pour qu'il ne se redresse pas d'un coup
+  for (const c of ["d", "g"]) if (Object.values(poses).some((p) => p["orteils_" + c])) for (const [nom, p] of Object.entries(poses)) p["orteils_" + c] ??= bouts[nom].cotes[c].O.toArray();
+  phases.forEach((ph, i) => {
+    const de = phases[(i - 1 + phases.length) % phases.length].pose;
+    const T = { a: bouts[de], b: bouts[ph.pose], refs: {}, k: 0.5 };
+    squelette({ ...melanger(poses[de], poses[ph.pose], 0.5), passage: T });
+    passages[i] = T;
+  });
+  return { poses, phases, total, passages };
 }
 
 export function poseA(prep, t) {
-  const { poses, phases, total } = prep;
+  const { poses, phases, total, passages } = prep;
   let reste = ((t % total) + total) % total;
   for (let i = 0; i < phases.length; i++) {
     const ph = phases[i];
@@ -104,51 +153,59 @@ export function poseA(prep, t) {
       const nomAvant = phases[(i - 1 + phases.length) % phases.length].pose;
       const x = Math.min(1, reste / ph.duree);
       // effort : 0 à l'arrêt, 1 au plus fort du déplacement
-      return { pose: melanger(poses[nomAvant], poses[ph.pose], doux(x)), libelle: ph.libelle,
-               effort: nomAvant === ph.pose ? 0 : Math.sin(Math.PI * x) };
+      return { pose: { ...melanger(poses[nomAvant], poses[ph.pose], doux(x)), passage: { ...passages[i], k: doux(x) } }, libelle: ph.libelle,
+               effort: nomAvant === ph.pose ? 0 : Math.sin(Math.PI * x), i, x, reste: ph.duree - reste, arrivee: nomAvant === ph.pose ? null : poses[ph.pose] };
     }
     reste -= ph.duree;
   }
 }
 
-// Coude ou genou : deux os de longueurs a et b entre S et la cible, plié du côté du pôle
-function ik(S, cible, a, b, pole) {
-  const d0 = cible.clone().sub(S);
-  const dir = unitaire(d0, Y.clone().negate());
-  const d = Math.min(Math.max(d0.length(), Math.abs(a - b) + 1e-3), a + b - 1e-3);
-  const ca = (a * a + d * d - b * b) / (2 * a * d), sa = Math.sqrt(Math.max(0, 1 - ca * ca));
-  const pp = unitaire(orth(pole, dir), orth(Y, dir), orth(X, dir));
-  return { milieu: S.clone().addScaledVector(dir, a * ca).addScaledVector(pp, a * sa), fin: S.clone().addScaledVector(dir, d) };
-}
-
 // Position de chaque articulation pour une pose
+const enjamber = (T, c, cle) => {
+  const s = T.marche[c], k = T.k, tot = 1 - (1 - k) ** 3, tard = k ** 3, [ky, kx] = s > 0 ? [tot, tard] : [tard, tot];
+  const a = T.a.cotes[c][cle], b = T.b.cotes[c][cle];
+  return [a.x + (b.x - a.x) * kx, a.y + (b.y - a.y) * ky + 0.24 * k * (1 - k), a.z + (b.z - a.z) * kx];
+};
 export function squelette(p) {
+  if (p.passage?.marche) { p = { ...p }; for (const c of Object.keys(p.passage.marche)) { p["p" + c] = enjamber(p.passage, c, "A"); p["orteils_" + c] = enjamber(p.passage, c, "O"); } }
   const B = v3(p.bassin);
   const u = unitaire(v3(p.epaules ?? [0, 1.5, 0]).sub(B), Y);
   const E = B.clone().addScaledVector(u, TRONC);
-  const n = unitaire(orth(v3(p.devant ?? [1, 0, 0]), u), orth(X, u), orth(Z, u));
+  const T = p.passage, axes = {}, relatifs = {};
+  const n = T ? suivre(T, "tronc", u) : unitaire(orth(v3(p.devant ?? [1, 0, 0]), u), orth(X, u), orth(Z, u));
+  axes.tronc = [u, n];
   const L = new Vector3().crossVectors(n, u);
   // Flexion : la taille recule, le dos s'arrondit
   const M = B.clone().addScaledVector(u, 0.17).addScaledVector(n, -0.1 * (p.flexion ?? 0));
   const uP = unitaire(M.clone().sub(B)), uC = unitaire(E.clone().sub(M));
   const nP = unitaire(orth(n, uP)), nC = unitaire(orth(n, uC));
-  const t = unitaire(p.tete ? v3(p.tete) : null, uC);
-  const nT = unitaire(orth(nC, t), orth(n, t));
-  const sq = { B, E, M, u, n, L, uP, uC, nP, nC, t, nT, cotes: {} };
+  let t = unitaire(p.tete ? v3(p.tete) : null, uC), nT = unitaire(orth(nC, t), orth(n, t));
+  const cou = repere(uC, nC);
+  if (T) [t, nT] = tourner(T, "tete", cou);
+  relatifs.tete = cou.invert().multiply(repere(t, nT));
+  const sq = { B, E, M, u, n, L, uP, uC, nP, nC, t, nT, cotes: {}, axes, relatifs };
   for (const s of [1, -1]) {
     const c = s > 0 ? "d" : "g";
     const S = E.clone().addScaledVector(L, EPAULES * s);
-    const cibleM = p["m" + c] ? v3(p["m" + c]) : S.clone().addScaledVector(u, -0.55);
+    const cibleM = T ? viser(T, "bras" + c, S, v3(p["m" + c] ?? [0, 0, 0]), n) : p["m" + c] ? v3(p["m" + c]) : S.clone().addScaledVector(u, -0.55);
     const poleC = p["coude_" + c] ? v3(p["coude_" + c]) : n.clone().multiplyScalar(-0.6).addScaledVector(uC, -0.5).addScaledVector(L, 0.75 * s);
-    const bras = ik(S, cibleM, BRAS, AVANT_BRAS, poleC);
-    const W = bras.fin;
-    const doigts = unitaire(p["doigts_" + c] ? v3(p["doigts_" + c]) : null, W.clone().sub(bras.milieu));
-    const prise = unitaire(orth(p["prise_" + c] ? v3(p["prise_" + c]) : n, doigts), orth(uC, doigts), orth(L, doigts));
+    const vers = (a, b) => unitaire(b.clone().sub(a), Y.clone().negate());
+    const plier = (nom, a, cible, pole) => { const d = vers(a, cible), e = T ? suivre(T, nom, d) : unitaire(orth(pole, d), orth(Y, d), orth(X, d)); axes[nom] = [d, e]; return e; };
+    const eB = plier("bras" + c, S, cibleM, poleC);
+    const bras = ik(S, cibleM, BRAS, AVANT_BRAS, eB);
+    const W = bras.fin, fB = vers(bras.milieu, W);
+    let doigts = unitaire(p["doigts_" + c] ? v3(p["doigts_" + c]) : null, fB);
+    let prise = unitaire(orth(p["prise_" + c] ? v3(p["prise_" + c]) : n, doigts), orth(uC, doigts), orth(L, doigts));
+    const pose = !!p["doigts_" + c], avant = repere(fB, new Vector3().crossVectors(axes["bras" + c][0], eB));
+    if (T) [doigts, prise] = T.a.fixes[c] && T.b.fixes[c] ? tourner(T, "monde" + c, new Quaternion()) : tourner(T, "main" + c, avant);
+    (sq.fixes ??= {})[c] = pose;
+    relatifs["monde" + c] = repere(doigts, prise);
+    relatifs["main" + c] = avant.invert().multiply(relatifs["monde" + c]);
     const H = B.clone().addScaledVector(L, HANCHES * s);
     const cibleP = p["p" + c] ? v3(p["p" + c]) : H.clone().addScaledVector(u, -0.88);
     // Sans consigne, le genou plie vers l'avant du corps, un peu vers le haut : sur le dos, bassin levé,
     // l'avant du corps est presque dans l'axe de la jambe et le genou basculait d'un côté à l'autre
-    const jambe = ik(H, cibleP, CUISSE, TIBIA, p["genou_" + c] ? v3(p["genou_" + c]) : n.clone().addScaledVector(Y, 0.5));
+    const jambe = ik(H, cibleP, CUISSE, TIBIA, plier("jambe" + c, H, cibleP, p["genou_" + c] ? v3(p["genou_" + c]) : n.clone().addScaledVector(Y, 0.5)));
     const A = jambe.fin, K = jambe.milieu;
     const k = unitaire(K.clone().sub(A));
     let O;
@@ -175,6 +232,20 @@ export function squelette(p) {
   return sq;
 }
 
+// Squelettes d'une animation, mains et pieds réglés sur le matériel
+export function creerPlacement(anim, prep, options = {}) {
+  const N = 24;
+  // Pied qui monte sur une caisse ou en descend : il s'élève d'abord, puis avance, sans couper le coin
+  const { solides } = lireDecor(anim);
+  for (const T of Object.values(prep.passages)) for (const c of ["d", "g"]) {
+    const a = T.a.cotes[c].O, b = T.b.cotes[c].O, plan = Math.hypot(a.x - b.x, a.z - b.z);
+    if (plan > 0.05 && Math.abs(a.y - b.y) > 0.02 && Math.max(support(solides, a, 0.03, 0.03), support(solides, b, 0.03, 0.03)) > 0.05) (T.marche ??= {})[c] = b.y > a.y ? 1 : -1;
+  }
+  const essais = Array.from({ length: N }, (_, i) => squelette(poseA(prep, (i / N) * prep.total).pose));
+  const contacts = creerContacts(anim, essais, { ...options, longueurs: { bras: [BRAS, AVANT_BRAS], jambe: [CUISSE, TIBIA] } });
+  return { contacts, placer: (pose) => contacts.placer(squelette(pose)) };
+}
+
 // --- Géométrie : chaque pièce est placée par sa matrice ---
 function placerSeg(m, a, b) {
   const d = b.clone().sub(a), l = d.length();
@@ -192,11 +263,12 @@ function placerAxe(m, c, axe) {
   m.matrix.setPosition(c);
 }
 
-export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, silhouette } = {}) {
+export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, silhouette, piedsNus, marge = 0.64 } = {}) {
   const jetables = [];
   const garder = (x) => (jetables.push(x), x);
   const rendu = new WebGLRenderer({ antialias: true });
-  rendu.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  let nettete = Math.min(window.devicePixelRatio || 1, 2);
+  rendu.setPixelRatio(nettete);
   rendu.toneMapping = ACESFilmicToneMapping;
   rendu.shadowMap.enabled = true;
   rendu.shadowMap.type = PCFSoftShadowMap;
@@ -206,21 +278,26 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
 
   const sc = new Scene();
   // Studio : fond en halo, sol qui se fond dans le noir, lumière principale + contre-jour violet
-  sc.background = garder(degrade([[0, "#30303a"], [0.6, "#15151a"], [1, "#09090b"]], 0.5, 0.45));
+  sc.background = garder(degrade([[0, "#4a4458"], [0.45, "#272430"], [1, "#0f0e13"]], 0.5, 0.42));
   const cam = new PerspectiveCamera(FOV, 1, 0.05, 30);
-  sc.add(new HemisphereLight(0xffffff, 0x26262e, 1.25));
-  const soleil = new DirectionalLight(0xfff4e8, 3.4);
+  const pm = new PMREMGenerator(rendu), piece0 = new RoomEnvironment();
+  sc.environment = garder(pm.fromScene(piece0, 0.04)).texture;
+  sc.environmentIntensity = 0.38;
+  pm.dispose(); piece0.dispose?.();
+  rendu.toneMappingExposure = 1.05;
+  sc.add(new HemisphereLight(0xffffff, 0x3a3145, 0.55));
+  const soleil = new DirectionalLight(0xfff0e0, 3.1);
   soleil.castShadow = true;
-  soleil.shadow.mapSize.set(1024, 1024);
+  soleil.shadow.mapSize.set(2048, 2048);
   Object.assign(soleil.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 12 });
   sc.add(soleil, soleil.target);
   soleil.shadow.radius = 5;
   soleil.shadow.bias = -0.0004;
-  const appoint = new DirectionalLight(0xc9d6ff, 0.7);
-  const contre = new DirectionalLight(0xe6e9ff, 1.3);
+  const appoint = new DirectionalLight(0xfff1e4, 0.6);
+  const contre = new DirectionalLight(0xd3c0ff, 2.4);
   sc.add(appoint, appoint.target, contre, contre.target);
   const sol = new Mesh(garder(new CircleGeometry(3.6, 72)), garder(new MeshStandardMaterial({
-    color: 0x202025, roughness: 0.95, transparent: true, depthWrite: false,
+    color: 0x3f3d49, roughness: 0.9, transparent: true, depthWrite: false,
     alphaMap: garder(degrade([[0, "#ffffff"], [0.35, "#bbbbbb"], [0.7, "#000000"]])),
   })));
   sol.rotation.x = -Math.PI / 2;
@@ -228,7 +305,10 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   sc.add(sol);
 
   const metal = garder(new MeshStandardMaterial({ color: 0x9a9aa2, metalness: 0.8, roughness: 0.35 }));
-  const fonte = garder(new MeshStandardMaterial({ color: 0x2c2c31, metalness: 0.5, roughness: 0.45 }));
+  const fonte = garder(new MeshStandardMaterial({ color: 0x4b4b56, metalness: 0.25, roughness: 0.6 }));
+  const chrome = garder(new MeshStandardMaterial({ color: 0xd8d8e0, metalness: 1, roughness: 0.22 }));
+  const violet = garder(new MeshStandardMaterial({ color: TEINTES.accent, roughness: 0.5 }));
+  const hexa = garder(new CylinderGeometry(1, 1, 1, 6)), biseau = garder(new CylinderGeometry(0.8, 1, 1, 6));
   const cyl = garder(new CylinderGeometry(1, 1, 1, 20));
   const cube = garder(new BoxGeometry(1, 1, 1));
   function piece(geo, mat, parent = sc) {
@@ -244,12 +324,12 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   function haltere() {
     const g = new Group();
     g.matrixAutoUpdate = false;
-    const poignee = piece(cyl, fonte, g);
-    poignee.matrix.makeScale(0.016, 0.15, 0.016);
-    for (const y of [-0.085, 0.085]) {
-      const disque = piece(cyl, fonte, g);
-      disque.matrix.makeScale(0.065, 0.045, 0.065);
-      disque.matrix.setPosition(0, y, 0);
+    // Haltère hexagonal : poignée chromée, têtes biseautées, anneau de couleur
+    piece(cyl, chrome, g).matrix.makeScale(0.016, 0.16, 0.016);
+    for (const s of [-1, 1]) {
+      const pose = (geo, mat, r, h, y, sens = 1) => { const m = piece(geo, mat, g); m.matrix.makeScale(r, h * sens, r * sens); m.matrix.setPosition(0, s * y, 0); };
+      pose(biseau, fonte, 0.062, 0.012, 0.077, -s); pose(hexa, fonte, 0.062, 0.05, 0.108); pose(biseau, fonte, 0.062, 0.012, 0.139, s);
+      pose(cyl, violet, 0.036, 0.003, 0.146);
     }
     sc.add(g);
     return g;
@@ -267,34 +347,46 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
     m.matrix.multiply(new Matrix4().makeScale(r, 1, r));
     return m;
   }
-  const bois = garder(new MeshStandardMaterial({ color: 0x6b5440, roughness: 0.8 }));
-  const caisse = garder(new MeshStandardMaterial({ color: 0x4d4d55, roughness: 0.85 }));
-  const mousse = garder(new MeshStandardMaterial({ color: 0x3a2f4a, roughness: 0.9 }));
-  const acier = garder(new MeshStandardMaterial({ color: 0x55555c, metalness: 0.6, roughness: 0.5 }));
-  const pointsDecor = [], barres = [];
+  const bois = garder(new MeshStandardMaterial({ color: 0xa57c55, roughness: 0.65 }));
+  const caisse = garder(new MeshStandardMaterial({ color: 0x6a6675, roughness: 0.8 }));
+  const mousse = garder(new MeshStandardMaterial({ color: 0x55446b, roughness: 0.95 }));
+  const acier = garder(new MeshStandardMaterial({ color: 0x5d5a69, metalness: 0.4, roughness: 0.5 }));
+  const pointsDecor = [], obstacles = [], dossiers = [];
   for (const d of anim.decor ?? []) {
     if (d.type === "barre" && d.a && d.b) {
       barre(d.a, d.b, 0.016, metal);
-      if (d.poteaux !== false) for (const e of [d.a, d.b]) barre([e[0], 0, e[2]], e, 0.022, acier);
+      if (d.poteaux !== false) for (const e of [d.a, d.b]) {
+        barre([e[0], 0, e[2]], [e[0], e[1] + 0.02, e[2]], 0.024, acier);
+        obstacles.push([[e[0], e[2]], 0.075]);
+        const pied = piece(cyl, acier); pied.matrix.makeScale(0.075, 0.018, 0.075); pied.matrix.setPosition(e[0], 0.009, e[2]);
+      }
       pointsDecor.push(v3(d.a), v3(d.b));
-      barres.push([v3(d.a), v3(d.b)]);
     } else if ((d.type === "boite" || d.type === "tapis") && d.c && d.t) {
       boite(d.c, d.t, d.type === "tapis" ? mousse : caisse);
+      if (d.type === "boite") for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        obstacles.push([[d.c[0] + a * d.t[0] / 2, d.c[2] + b * d.t[2] / 2], 0.01]);
+        pointsDecor.push(new Vector3(d.c[0] + a * d.t[0] / 2, d.c[1] + d.t[1] / 2, d.c[2] + b * d.t[2] / 2));
+      }
     } else if (d.type === "chaise" && d.c) {
       const [x, , z] = d.c;
-      const dos = unitaire(horizontal(v3(d.dossier ?? [-1, 0, 0])));
-      const cote = new Vector3().crossVectors(Y, dos);
+      const { dos, cote } = reperesChaise(d);
+      // Le dossier devient translucide quand il passe entre la caméra et le corps
+      const boisDos = garder(bois.clone());
+      boisDos.transparent = true;
+      dossiers.push({ mat: boisDos, c: new Vector3(x, 0.7, z).addScaledVector(dos, 0.19) });
       boite([x, 0.43, z], [0.42, 0.04, 0.42], bois);
       for (const a of [-1, 1]) for (const b of [-1, 1]) {
         const pied = dos.clone().multiplyScalar(0.18 * a).addScaledVector(cote, 0.18 * b);
+        obstacles.push([[x + pied.x, z + pied.z], 0.03]);
+        pointsDecor.push(new Vector3(x + pied.x, a > 0 ? 0.88 : 0.45, z + pied.z));
         barre([x + pied.x, 0, z + pied.z], [x + pied.x, 0.41, z + pied.z], 0.015, bois);
       }
       // Dossier : deux montants et une planche
       for (const b of [-1, 1]) {
         const m = dos.clone().multiplyScalar(0.19).addScaledVector(cote, 0.18 * b);
-        barre([x + m.x, 0.45, z + m.z], [x + m.x, 0.88, z + m.z], 0.014, bois);
+        barre([x + m.x, 0.45, z + m.z], [x + m.x, 0.88, z + m.z], 0.014, boisDos);
       }
-      const planche = piece(cube, bois);
+      const planche = piece(cube, boisDos);
       planche.matrix.makeBasis(cote.clone().multiplyScalar(0.4), Y.clone().multiplyScalar(0.16), dos.clone().multiplyScalar(0.025));
       planche.matrix.setPosition(x + dos.x * 0.19, 0.78, z + dos.z * 0.19);
     } else if (d.type === "haltere") {
@@ -305,46 +397,33 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   }
 
   // --- Mannequin : une peau continue (corps.js) qui suit le squelette ---
-  const corps = garder({ ...creerCorps(anim.muscles ?? [], silhouette) });
+  const corps = garder({ ...creerCorps(anim.muscles ?? [], silhouette, { piedsNus }) });
   corps.dispose = corps.detruire;
   sc.add(corps.mesh);
-  const centreMain = (k) => k.W.clone().addScaledVector(k.doigts, 0.055);
+  // Fantôme : la position d'arrivée de la phase en cours
+  const fantome = garder({ ...creerCorps([], silhouette, { fantome: true, piedsNus }) });
+  fantome.dispose = fantome.detruire;
+  sc.add(fantome.mesh);
+  const prep = preparer(anim);
+  const { placer } = creerPlacement(anim, prep, { silhouette, piedsNus });
 
-  function poser(sq) {
-    // Mains : refermées sur une barre ou un haltère, à plat au sol, sinon à demi ouvertes
-    const serre = {}, tient = {};
-    for (const c of ["d", "g"]) {
-      const k = sq.cotes[c], m = centreMain(k);
-      let f = k.W.y < 0.13 ? 0 : 0.35;
-      if (halteres.some((h) => h.main === c || h.main === "gd")) f = 1;
-      for (const [a, b] of barres) {
-        const ab = b.clone().sub(a), t = Math.min(1, Math.max(0, m.clone().sub(a).dot(ab) / ab.lengthSq()));
-        if (a.clone().addScaledVector(ab, t).distanceTo(m) < 0.06) {
-          f = 1; tient[c] = true;
-          // Sur une barre : en appui la paume se pose dessus ; suspendu, prise en pronation (paume loin du visage)
-          if (!k.paume) k.paume = Math.abs(k.doigts.y) < 0.6 ? Y.clone().negate() : sq.n.clone().addScaledVector(sq.u, -0.5);
-        }
-      }
-      serre[c] = f;
-    }
-    corps.poser(sq, serre, tient);
+  function poser(sq, cible = null) {
+    (cible ?? corps).poser(sq, { d: sq.cotes.d.serre, g: sq.cotes.g.serre });
+    if (cible) return;
     for (const h of halteres) {
-      if (h.main === "gd") {
-        const g = sq.cotes.g, d = sq.cotes.d;
-        const c = centreMain(g).add(centreMain(d)).multiplyScalar(0.5);
-        placerAxe(h.g, c, c.clone().sub(g.coude.clone().add(d.coude).multiplyScalar(0.5)));
-      } else {
-        const k = sq.cotes[h.main === "g" ? "g" : "d"];
-        placerAxe(h.g, k.W.clone().addScaledVector(k.doigts, 0.05), k.prise);
-      }
+      if (h.main === "gd") placerAxe(h.g, sq.plateau.c, sq.plateau.axe);
+      else { const k = sq.cotes[h.main]; placerAxe(h.g, k.milieu, k.axe); }
     }
   }
 
   // --- Cadrage : tout le mouvement tient à l'écran ---
-  const prep = preparer(anim);
   const points = [...pointsDecor];
+  // Angle de départ : celui de l'exercice, sinon de trois quarts, côté dos quand c'est lui qui travaille
+  const debout = placer(poseA(prep, 0).pose);
+  const deDos = anim.muscles?.[0] === "dos" && debout.E.y > debout.B.y + 0.1;
+  const camAnim = { ...(deDos ? { az: -0.8, el: 0.3 } : DEPART), ...anim.camera };
   for (const pose of Object.values(prep.poses)) {
-    const sq = squelette(pose);
+    const sq = placer(pose);
     points.push(sq.B, sq.E, sq.E.clone().addScaledVector(sq.t, 0.37));
     for (const k of Object.values(sq.cotes)) points.push(k.coude, centreMain(k), k.K, k.O, k.talon);
   }
@@ -353,56 +432,101 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   const centre = mini.clone().add(maxi).multiplyScalar(0.5);
   soleil.position.copy(centre).add(new Vector3(1.8, 4, 2.6));
   soleil.target.position.copy(centre);
-  appoint.position.copy(centre).add(new Vector3(2.5, 1.2, -2.5));
   appoint.target.position.copy(centre);
-  contre.position.copy(centre).add(new Vector3(-2.6, 2.2, -2.4));
   contre.target.position.copy(centre);
   sol.position.set(centre.x, 0, centre.z);
 
-  // Trajectoire : pointillé du point qui voyage le plus (épaules, bassin, main ou pied)
+  // Course du mouvement : une flèche à côté du corps, du départ à l'arrivée de la phase, avec un curseur qui avance
+  const repere = new Group();
+  sc.add(repere);
+  const matRail = garder(new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false, depthTest: false }));
+  const matFleche = garder(new MeshBasicMaterial({ color: TEINTES.bord, transparent: true, opacity: 0.95, depthTest: false }));
+  let suivi = null, ecartRepere = null, bord = null, place = null, ecartVu = null;
+  const lire = (sq) => ({ E: sq.E, B: sq.B, main: centreMain(sq.cotes.d), mainG: centreMain(sq.cotes.g), pied: sq.cotes.d.A, genou: sq.cotes.d.K });
+  const fleches = [];
   {
-    const N = 56, suivis = { E: [], B: [], main: [], pied: [] };
-    for (let i = 0; i < N; i++) {
-      const sq = squelette(poseA(prep, (i / N) * prep.total).pose);
-      suivis.E.push(sq.E); suivis.B.push(sq.B); suivis.main.push(centreMain(sq.cotes.d)); suivis.pied.push(sq.cotes.d.A);
-    }
-    const etendue = (pts) => pts.reduce((a, p) => a.max(p), pts[0].clone()).sub(pts.reduce((a, p) => a.min(p), pts[0].clone())).length();
-    const meilleur = Object.values(suivis).sort((a, b) => etendue(b) - etendue(a))[0];
-    if (etendue(meilleur) > 0.1) {
-      const trace = new Points(garder(new BufferGeometry().setFromPoints(meilleur)), garder(new PointsMaterial({
-        color: 0xd9a6f0, size: 0.028, transparent: true, opacity: 0.55, depthWrite: false,
-        map: garder(degrade([[0, "#ffffff"], [0.45, "#ffffff"], [0.6, "#000000"]])), alphaTest: 0.2,
-      })));
-      sc.add(trace);
+    const N = 40, listes = {};
+    for (let i = 0; i < N; i++) for (const [k, q] of Object.entries(lire(placer(poseA(prep, (i / N) * prep.total).pose)))) (listes[k] ??= []).push(q.clone());
+    const etendue = (pts) => pts.reduce((a, q) => a.max(q), pts[0].clone()).sub(pts.reduce((a, q) => a.min(q), pts[0].clone())).length();
+    suivi = Object.keys(listes).sort((a, b) => etendue(listes[b]) - etendue(listes[a]))[0];
+    if (etendue(listes[suivi]) > 0.1) {
+      // Toujours à droite de l'image et hors du corps, quel que soit l'angle
+      // et à l'écart du matériel : la première place libre entre le corps et les montants, sinon au-delà
+      const corpsPts = points.slice(pointsDecor.length).map((q) => q.clone().sub(centre));
+      const trace = listes[suivi].map((q) => q.clone().sub(centre)), sur = (q, a) => q.x * Math.cos(a) - q.z * Math.sin(a);
+      place = (a) => {
+        const xs = trace.map((q) => sur(q, a)), bas = Math.min(...xs), haut = Math.max(...xs), large = haut - bas + 0.05;
+        let x = Math.max(...corpsPts.map((q) => sur(q, a))) + 0.1;
+        const gene = obstacles.map(([[ox, oz], r]) => { const o = sur({ x: ox - centre.x, z: oz - centre.z }, a); return [o - r - 0.05, o + r + 0.05]; }).sort((p, q) => p[0] - q[0]);
+        for (const [de, vers] of gene) if (x < vers && x + large > de) x = vers;
+        return { ecart: x + 0.025 - bas, bord: x + large };
+      };
+      bord = (a) => place(a).bord;
+      ecartRepere = (a) => place(a).ecart;
+      prep.phases.forEach((ph, i) => {
+        const g = new Group(), avant = prep.phases.slice(0, i).reduce((x, q) => x + q.duree, 0), pts = [];
+        for (let j = 0; j <= 16; j++) pts.push(lire(placer(poseA(prep, avant + ph.duree * Math.min(0.9999, j / 16)).pose))[suivi].clone());
+        const l = pts[0].distanceTo(pts[16]);
+        if (l > 0.06) {
+          g.add(new Mesh(garder(new TubeGeometry(new CatmullRomCurve3(pts.filter((q, j) => !j || q.distanceTo(pts[j - 1]) > 0.002)), 40, 0.0055, 10)), matRail));
+          const cone = new Mesh(garder(new ConeGeometry(0.024, 0.055, 20)), matFleche);
+          cone.position.copy(pts[16]);
+          cone.quaternion.setFromUnitVectors(Y, unitaire(pts[16].clone().sub(pts[12])));
+          g.add(cone);
+        }
+        g.visible = false;
+        repere.add(g);
+        fleches.push(g);
+      });
     }
   }
-  const camAnim = anim.camera ?? {};
-  const depart = { az: camAnim.az ?? DEPART.az, el: camAnim.el ?? DEPART.el, c: camAnim.cible ? v3(camAnim.cible) : centre };
+  const curseur = new Mesh(garder(new SphereGeometry(0.02, 24, 16)), matFleche);
+  repere.add(curseur);
+  const depart = { az: camAnim.az, el: camAnim.el, c: camAnim.cible ? v3(camAnim.cible) : centre };
 
   function distancePour(az, el, c) {
-    if (camAnim.R && az === depart.az && el === depart.el) return camAnim.R;
+    // Distance imposée (gros plan) : réglée pour un écran large, on recule sur un téléphone tenu debout
+    if (camAnim.R && az === depart.az && el === depart.el) return camAnim.R * Math.max(1, 0.8 / cam.aspect);
     const versCam = new Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
     const droite = unitaire(new Vector3().crossVectors(Y, versCam), X), haut = new Vector3().crossVectors(versCam, droite);
     const tv = Math.tan((FOV / 2) * Math.PI / 180), th = tv * cam.aspect;
     let R = 0.9;
+    if (bord) R = (bord(az) + 0.05) / (th * 0.97);
     for (const p of points) {
       const d = p.clone().sub(c);
       const z = d.dot(versCam);
       // Marges : titre en haut, consignes et boutons en bas
-      R = Math.max(R, z + Math.abs(d.dot(droite)) / (th * 0.86), z + Math.abs(d.dot(haut)) / (tv * 0.6));
+      R = Math.max(R, z + (Math.abs(d.dot(droite)) + 0.09) / (th * 0.97), z + Math.abs(d.dot(haut)) / (tv * marge));
     }
-    return Math.min(6, R * 1.04);
+    return Math.min(11, R * 1.02);
   }
 
   const cible = depart.c.clone();
   let az = depart.az, el = depart.el, R = 2.75, transition = null, touche = false;
+  // Le contre-jour reste derrière le corps et l'appoint du côté de la caméra, quel que soit l'angle :
+  // vu de dos, la lumière violette éclairait la peau de face et la rosissait
+  function eclairer() {
+    const vx = Math.sin(az), vz = Math.cos(az), dos = Math.max(0, -(vx * 0.57 + vz * 0.82));
+    contre.position.set(centre.x - 2.6 * vx - 1.6 * vz, centre.y + 2.2, centre.z - 2.6 * vz + 1.6 * vx);
+    appoint.position.set(centre.x + 2.6 * vx - 1.8 * vz, centre.y + 1.8, centre.z + 2.6 * vz + 1.8 * vx);
+    appoint.intensity = 0.6 + 1.5 * dos;
+  }
+  function voiler(sq, dt) {
+    for (const d of dossiers) {
+      const v = d.c.clone().sub(sq.B.clone().lerp(sq.E, 0.5)), avant = v.x * Math.sin(az) + v.z * Math.cos(az), lat = v.x * Math.cos(az) - v.z * Math.sin(az);
+      const but = avant > 0.12 && Math.abs(lat) < 0.6 ? 0.16 : 1;
+      d.mat.opacity += (but - d.mat.opacity) * Math.min(1, dt * 8);
+      d.mat.depthWrite = d.mat.opacity > 0.9;
+    }
+  }
   function placerCam() {
+    eclairer();
     cam.position.set(cible.x + R * Math.cos(el) * Math.sin(az), cible.y + R * Math.sin(el), cible.z + R * Math.cos(el) * Math.cos(az));
     cam.lookAt(cible);
   }
   function borner() {
     el = Math.min(1.5, Math.max(0.02, el));
-    R = Math.min(6, Math.max(0.9, R));
+    R = Math.min(11, Math.max(0.9, R));
     cible.clamp(mini.clone().subScalar(1).setY(0.05), maxi.clone().addScalar(1));
   }
   function aller(a, e, c) {
@@ -411,18 +535,14 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
     transition = { t: 0, de: [az, el, R, cible.clone()], a: [a, e, distancePour(a, e, c), c.clone()] };
   }
   const recentrer = () => aller(depart.az, depart.el, depart.c);
-  let ia = -1;
-  const angleSuivant = () => {
-    ia = (ia + 1) % ANGLES.length;
-    aller(ANGLES[ia][0], ANGLES[ia][1], depart.c);
-  };
+  const vue = (nom) => (VUES[nom] ? aller(VUES[nom][0], VUES[nom][1], depart.c) : recentrer());
 
   // Taille de la toile ; le centre de l'image remonte un peu au-dessus des consignes
   function dimensionner() {
     const l = conteneur.clientWidth || 1, h = conteneur.clientHeight || 1;
     rendu.setSize(l, h, false);
     cam.aspect = l / h;
-    cam.setViewOffset(l, h, 0, h * 0.07, l, h);
+    cam.setViewOffset(l, h, 0, h * 0.065, l, h);
     cam.updateProjectionMatrix();
     if (!touche) R = distancePour(az, el, cible);
   }
@@ -499,13 +619,23 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   ecoute("dblclick", recentrer);
 
   // --- Boucle ---
-  let enPause = false, vitesse = 1, t = 0, dernier = performance.now(), libelle = null, raf = 0, lueur = 0;
+  let dernierSq = null, reperes = true, arriveeVue = null, enPause = false, vitesse = 1, t = 0, dernier = performance.now(), libelle = null, raf = 0, lueur = 0;
+  // Téléphone trop lent (moins de 22 images par seconde) : image un peu moins fine, mouvement fluide
+  let lentes = 0;
+  function menager(ecart) {
+    lentes = ecart > 0.045 ? lentes + 1 : Math.max(0, lentes - 2);
+    if (lentes < 45 || nettete <= 1) return;
+    lentes = 0;
+    nettete = Math.max(1, nettete - 0.5);
+    rendu.setPixelRatio(nettete);
+  }
   function image(now) {
-    const dt = Math.min(0.05, (now - dernier) / 1000);
+    const ecart = Math.min(0.3, (now - dernier) / 1000), dt = Math.min(0.05, ecart);
     dernier = now;
+    menager(ecart);
     if (!enPause) t += dt * vitesse;
     if (transition) {
-      transition.t = Math.min(1, transition.t + dt / 0.6);
+      transition.t = Math.min(1, transition.t + ecart / 0.6);
       const k = ease(transition.t), [a0, e0, r0, c0] = transition.de, [a1, e1, r1, c1] = transition.a;
       az = a0 + (a1 - a0) * k;
       el = e0 + (e1 - e0) * k;
@@ -513,13 +643,24 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
       cible.copy(c0).lerp(c1, k);
       if (transition.t >= 1) transition = null;
     }
-    const { pose, libelle: l, effort } = poseA(prep, t);
-    if (l !== libelle) { libelle = l; surPhase?.(l); }
-    surProgres?.((((t % prep.total) + prep.total) % prep.total) / prep.total);
+    const { pose, libelle: l, effort, i, x, reste, arrivee } = poseA(prep, t);
+    if (l !== libelle) { libelle = l; surPhase?.(l, i); }
+    surProgres?.(i, x, reste);
+    // Le fantôme montre où finit la phase, puis s'efface quand le corps le rejoint
+    if (arrivee && arrivee !== arriveeVue) { arriveeVue = arrivee; poser(placer(arrivee), fantome); }
+    fantome.opacite(reperes && arrivee ? 0.85 * Math.min(1, x * 8) * Math.max(0, 1 - x * x * 1.15) : 0);
+    fleches.forEach((g, j) => { g.visible = j === i; });
+    curseur.visible = fleches[i]?.children.length > 0;   // pas de point isolé pendant les temps de tenue
     // Les muscles sollicités brillent davantage pendant l'effort
     lueur += (effort - lueur) * Math.min(1, dt * 7);
     corps.lueur(0.12 + 0.5 * lueur);
-    poser(squelette(pose));
+    const sq = (dernierSq = placer(pose));
+    poser(sq);
+    voiler(sq, ecart);
+    if (fleches.length) {
+      curseur.position.copy(lire(sq)[suivi]);
+      repere.position.set(Math.cos(az), 0, -Math.sin(az)).multiplyScalar(ecartVu = ecartVu == null || !dt ? ecartRepere(az) : ecartVu + (ecartRepere(az) - ecartVu) * Math.min(1, dt * 9));
+    }
     placerCam();
     rendu.render(sc, cam);
     raf = requestAnimationFrame(image);
@@ -529,10 +670,15 @@ export function creerScene(conteneur, anim, { surPhase, surManip, surProgres, si
   return {
     pause: (b) => { enPause = b ?? !enPause; return enPause; },
     vitesse: (v) => { vitesse = v; },
-    angleSuivant,
+    vue,
     recentrer,
+    reperes: (b) => { reperes = b; repere.visible = b; },
+    phases: prep.phases,
+    toile, instant: () => t,
     // Tests : fige le mouvement à l'instant t (secondes)
     allerA: (x) => { t = x; enPause = true; },
+    cadrer: (a, e, r, c) => { [az, el, R] = [a, e, r]; cible.copy(c); touche = true; transition = null; },
+    etat: () => dernierSq,
     duree: prep.total,
     detruire: () => {
       cancelAnimationFrame(raf);

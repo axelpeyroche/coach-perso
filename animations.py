@@ -1,7 +1,7 @@
 """
 Animations 3D des exercices de muscu (séance guidée → « Voir le mouvement »).
 
-Un mannequin d'artiste (frontend/src/mannequin.js) prend des poses décrites ici en
+Un mannequin 3D (frontend/src/mannequin.js) prend des poses décrites ici en
 JSON et passe de l'une à l'autre en douceur. Repère : mètres, y vers le haut, sol en
 y = 0 ; debout face à +x, la droite de la personne est en +z.
 
@@ -99,7 +99,7 @@ POMPES = _pompes([1.32, 0.04, 0.27], [1, 0, 0], [0, 0, 1], consignes=[
     "Poitrine à un poing du sol, puis pousse",
 ])
 
-POMPES_DIAMANT = _pompes([1.30, 0.04, 0.05], [0.7, 0, -0.7], [0.7, 0, 0.7], coude=[-0.96, 0.3, 0.3], consignes=[
+POMPES_DIAMANT = _pompes([1.30, 0.04, 0.112], [0.88, 0, -0.47], [0.47, 0, 0.88], coude=[-0.96, 0.3, 0.3], consignes=[
     "Mains jointes sous le sternum, pouces et index en losange",
     "Coudes serrés le long du buste, vers l'arrière",
     "Corps gainé d'un bloc, fessiers serrés",
@@ -184,7 +184,7 @@ EXTENSION_COUCHE = {
     "poses": {
         "haut": {"bassin": [0, 0.11, 0], "epaules": [-0.52, 0.13, 0], "devant": [0, 1, 0], "p": [0.42, 0.08, 0.15],
                  "m": [-0.58, 0.68, 0.17], "coude": [0.3, 1, 0], "prise": [1, 0, 0]},
-        "bas": {"m": [-0.80, 0.24, 0.18]},
+        "bas": {"m": [-0.78, 0.24, 0.275]},
     },
     "phases": [["bas", 2.0, "Descente vers le front · 2 s"], ["bas", 0.3, "Coudes pointés au plafond"],
                ["haut", 1.0, "Extension · 1 s"], ["haut", 0.4, "Bras tendus"]],
@@ -199,7 +199,7 @@ EXTENSION_COUCHE = {
 EXTENSION_DESSUS = {
     "poses": {
         "haut": {**DEBOUT, "m": [0, 2.0, 0.04], "coude": [0.3, 1, 0.3]},
-        "bas": {"m": [-0.18, 1.55, 0.05]},
+        "bas": {"m": [-0.20, 1.59, 0.05]},
     },
     "phases": [["bas", 2.0, "Descente derrière la tête · 2 s"], ["bas", 0.3, "Étirement du triceps"],
                ["haut", 1.0, "Extension · 1 s"], ["haut", 0.4, "Bras tendus"]],
@@ -298,12 +298,12 @@ AUSTRALIENNES = {
 ROWING = {
     "poses": {
         "bas": {**BUSTE_PENCHE, "md": [0.44, 0.48, 0.2], "prise_d": [1, 0, 0]},
-        "haut": {"md": [0.28, 0.88, 0.2], "coude_d": [-0.5, 1, 0.1]},
+        "haut": {"md": [0.25, 0.83, 0.22], "coude_d": [-0.5, 1, 0.1]},
     },
     "phases": [["haut", 1.0, "Tirage · coude vers la hanche"], ["haut", 0.4, "Pause, omoplate serrée"],
                ["bas", 1.6, "Descente contrôlée · 2 s"], ["bas", 0.4, "Bras tendu, dos plat"]],
     "consignes": [
-        "Dos plat, main et genou libres en appui stable",
+        "Dos plat, main libre en appui stable",
         "Tire le coude vers la hanche, pas vers le plafond",
         "Le buste ne tourne pas",
     ],
@@ -311,12 +311,12 @@ ROWING = {
 }
 
 
-def _curl(prise, consignes):
-    bas = {**DEBOUT, "m": [0.08, 0.92, 0.26]}
+def _curl(prise, en_bas, en_haut, consignes):
+    bas = {**DEBOUT, "m": en_bas}
     if prise:
         bas["prise"] = prise
     return {
-        "poses": {"bas": bas, "haut": {"m": [0.12, 1.42, 0.22], "coude": [-0.3, -1, 0.15]}},
+        "poses": {"bas": bas, "haut": {"m": en_haut, "coude": [-0.3, -1, 0.15]}},
         "phases": [["haut", 1.0, "Montée · 1 s"], ["haut", 0.3, "Contraction"],
                    ["bas", 2.0, "Descente · 2 s"], ["bas", 0.4, "Bras tendus, coudes fixes"]],
         "consignes": consignes,
@@ -324,12 +324,12 @@ def _curl(prise, consignes):
     }
 
 
-CURL_MARTEAU = _curl(None, [
+CURL_MARTEAU = _curl(None, [0.10, 0.92, 0.28], [0.25, 1.34, 0.24], [
     "Pouces vers le haut pendant tout le mouvement",
     "Coudes collés au buste, épaules immobiles",
     "Pas d'élan du buste",
 ])
-CURL_BICEPS = _curl([0, 0, 1], [
+CURL_BICEPS = _curl([0, 0, 1], [0.092, 0.92, 0.26], [0.263, 1.335, 0.245], [
     "Paumes vers le haut",
     "Coudes collés au buste, épaules immobiles",
     "Descente lente jusqu'aux bras tendus",
@@ -341,9 +341,12 @@ CURL_BICEPS = _curl([0, 0, 1], [
 def _bulgare(leste):
     haut_b, bas_b = [-0.05, 0.90, 0], [-0.12, 0.52, 0]
     haut = {"bassin": haut_b, "epaules": _tronc(haut_b, 10), "pd": [0.25, 0.08, 0.12],
-            "pg": [-0.62, 0.52, -0.08], "orteils_g": [-0.76, 0.47, -0.08], "genou_g": [0, -1, 0]}
+            "pg": [-0.63, 0.51, -0.08], "orteils_g": [-0.77, 0.497, -0.08], "genou_g": [0, -1, 0]}
     bas = {"bassin": bas_b, "epaules": _tronc(bas_b, 10)}
-    if not leste:
+    if leste:   # haltères au-dehors des cuisses et de la chaise
+        haut.update({"md": [0.02, 0.862, 0.325], "mg": [0.02, 0.862, -0.33]})
+        bas.update({"md": [-0.015, 0.49, 0.325], "mg": [-0.015, 0.49, -0.33]})
+    else:
         haut["m"], bas["m"] = _hanches(haut_b), _hanches(bas_b)
     return {
         "poses": {"haut": haut, "bas": bas},
@@ -453,7 +456,7 @@ PONT_FESSIER = {
 
 ABDUCTION_HANCHE = {
     "poses": {
-        "bas": {"bassin": [0, 0.19, 0], "epaules": [-0.52, 0.23, 0], "devant": [0, 0, -1],
+        "bas": {"bassin": [0, 0.218, 0], "epaules": [-0.52, 0.28, 0], "devant": [0, 0, -1],
                 "mg": [-1.08, 0.10, -0.02], "coude_g": [0, 1, 0], "md": [-0.35, 0.04, -0.25], "doigts_d": [0, 0, -1], "prise_d": [1, 0, 0],
                 "pg": [0.88, 0.06, 0], "pd": [0.88, 0.14, 0], "orteils_d": [0.9, 0.14, -0.13]},
         "haut": {"pd": [0.80, 0.62, 0], "orteils_d": [0.84, 0.6, -0.13]},
@@ -538,38 +541,24 @@ HOLLOW = {
 }
 
 
-def _mains_croisees(bassin, epaules, devant):
-    """Poignets croisés sur la poitrine pour un tronc donné."""
-    B = bassin
-    u = [epaules[i] - B[i] for i in range(3)]
-    lu = math.sqrt(sum(x * x for x in u))
-    u = [x / lu for x in u]
-    d = sum(devant[i] * u[i] for i in range(3))
-    n = [devant[i] - d * u[i] for i in range(3)]
-    ln = math.sqrt(sum(x * x for x in n))
-    n = [x / ln for x in n]
-    E = [B[i] + 0.52 * u[i] for i in range(3)]
-    # droite = n × u (selon z ici), poignet droit posé côté gauche
-    return {"md": _r([E[0] - 0.15 * u[0] + 0.14 * n[0], E[1] - 0.15 * u[1] + 0.14 * n[1], -0.07]),
-            "mg": _r([E[0] - 0.12 * u[0] + 0.15 * n[0], E[1] - 0.12 * u[1] + 0.15 * n[1], 0.07]),
-            "coude": [0.2, -0.3, 1]}
-
-
-def _sit_up(epaules, devant, flexion):
-    return {"epaules": epaules, "devant": devant, "flexion": flexion, **_mains_croisees([0, 0.11, 0], epaules, devant)}
+def _sit_up(epaules, devant, flexion, main):
+    """Bras tendus vers les genoux, qui glissent le long des cuisses."""
+    return {"epaules": epaules, "devant": devant, "flexion": flexion, "md": main, "mg": [main[0], main[1], -main[2]],
+            "coude": [0, -1, 0.5]}
 
 
 SIT_UPS = {
     "poses": {
-        "bas": {"bassin": [0, 0.11, 0], "p": [0.45, 0.08, 0.13], "genou": [0.2, 1, 0], **_sit_up([-0.52, 0.13, 0], [0, 1, 0], 0)},
-        "mi": _sit_up([-0.4, 0.45, 0], [0.6, 0.8, 0], 0.6),
-        "haut": _sit_up([-0.1, 0.62, 0], [1, 0.2, 0], 0.3),
+        "bas": {"bassin": [0, 0.11, 0], "p": [0.45, 0.08, 0.13], "genou": [0.2, 1, 0],
+                **_sit_up([-0.52, 0.13, 0], [0, 1, 0], 0, [-0.05, 0.42, 0.28])},
+        "mi": _sit_up([-0.4, 0.45, 0], [0.6, 0.8, 0], 0.6, [0.09, 0.6, 0.22]),
+        "haut": _sit_up([-0.1, 0.62, 0], [1, 0.2, 0], 0.3, [0.36, 0.68, 0.21]),
     },
     "phases": [["mi", 0.8, "Enroule le buste"], ["haut", 0.6, "Buste vertical, sans tirer sur la nuque"],
                ["mi", 0.9, "Déroule vertèbre par vertèbre"], ["bas", 0.7, "Omoplates au sol"]],
     "consignes": [
         "Pieds à plat, genoux fléchis",
-        "Mains croisées sur la poitrine, jamais derrière la nuque",
+        "Bras tendus vers les genoux, ou croisés sur la poitrine, jamais derrière la nuque",
         "Descente contrôlée, sans retomber",
     ],
     "decor": [TAPIS_DOS],

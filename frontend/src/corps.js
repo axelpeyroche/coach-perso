@@ -2,9 +2,11 @@
 // converti une fois en fichiers compacts (public/modeles) : maillage + attaches aux os, relief sculpté, carte des muscles.
 // La peau suit le squelette de mannequin.js ; les muscles sollicités par l'exercice se colorent.
 import {
-  Bone, BufferAttribute, BufferGeometry, Color, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4,
-  MeshStandardMaterial, Quaternion, RedFormat, Skeleton, SkinnedMesh, Texture, Vector2, Vector3,
+  AdditiveBlending, Bone, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, Group, LinearFilter, LinearMipmapLinearFilter, Matrix4,
+  MeshStandardMaterial, Quaternion, RGFormat, ShaderMaterial, Skeleton, SkinnedMesh, Texture, Vector2, Vector3,
 } from "three";
+import { cadrePied, CHAUSSURE, paume, SEMELLE, tourChaussure } from "./contacts.js";
+import { PRISES } from "./prises3d.js";
 
 // Debout, bras écartés du corps, jambes légèrement ouvertes
 export const REPOS = {
@@ -21,18 +23,6 @@ function unit(...c) {
   for (const v of c) if (v.lengthSq() > 1e-8) return v.clone().normalize();
   return X.clone();
 }
-// Côté de la paume : celui demandé par la pose (ou par la barre tenue), sinon face au sol si la main y est posée, sinon côté fléchisseur, vers le corps ou vers l'avant
-export function paume(sq, c, prec) {
-  const k = sq.cotes[c], s = c === "d" ? 1 : -1;
-  const base = new Vector3().crossVectors(k.doigts, k.prise).normalize();
-  if (k.paume && Math.abs(base.dot(k.paume)) > 0.05) return base.dot(k.paume) >= 0 ? base : base.negate();
-  if (prec) return base.dot(prec) >= 0 ? base : base.negate();
-  const dA = unit(k.W.clone().sub(k.coude)), fl = orth(k.S.clone().sub(k.coude), dA);
-  if (fl.lengthSq() > 1e-8) fl.normalize();
-  const note = 0.5 * base.dot(fl) - 0.6 * s * base.dot(sq.L) + 0.6 * base.dot(sq.n) - (k.W.y < 0.2 ? 5 * base.y : 0);
-  return note >= 0 ? base : base.negate();
-}
-
 // Orientation d'un repère : y le long de l'os, x du côté `versX`
 function orient(versX, y) {
   const yy = unit(y), x = unit(orth(versX, yy), orth(X, yy), orth(Z, yy));
@@ -63,10 +53,8 @@ export function sourcesModele(s, nom = "homme") { sources[nom] = { ...fichiers(n
 const image = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
 const DOIGTS = ["index", "middle", "ring", "pinky"];
 // Prise sur une barre : rayon de la barre, demi-épaisseur d'un doigt, position de la barre sous la base des doigts
-const PRISE = { rayon: 0.016, doigt: 0.009, avance: 0.004, creux: 0.012, sous: [-0.75, 0.65], ecart: 0.012 };
-const DELTA_PIED = 0.117;   // écart entre l'axe cheville → avant-pied du squelette et celui du modèle (rad)
 
-function preparer(buf, relief, zones) {
+function preparer(buf, relief, zones, nom) {
   const vue = new DataView(buf), lj = vue.getUint32(0, true), base = 4 + lj;
   const e = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, lj)));
   const bloc = (n, T, pas) => new T(buf, base + e.blocs[n][0], e.blocs[n][1] / pas);
@@ -97,13 +85,12 @@ function preparer(buf, relief, zones) {
     const n = (b) => `${b}_${x}`, dir = (a, b) => unit(A[n(b)].clone().sub(A[n(a)])), lg = (a, b) => A[n(a)].distanceTo(A[n(b)]);
     const dB = dir("upperarm", "lowerarm"), dA = dir("lowerarm", "hand"), dH = dir("hand", "middle_01");
     const dC = dir("thigh", "calf"), dT = dir("calf", "foot"), dF = dir("foot", "ball");
-    const xF = unit(orth(Y, dF)), talon = new Vector3(A[n("foot")].x - e.talon, 0, A[n("foot")].z).sub(A[n("ball")]);
     const dn = new Vector3(0, -1, 0);   // côté paume, au repos
     R.cotes[c] = {
       n, dB, dA, dC, dT, dF, lB: lg("upperarm", "lowerarm"), lA: lg("lowerarm", "hand"), lC: lg("thigh", "calf"), lT: lg("calf", "foot"), lF: lg("foot", "ball"),
       qB: orient(X.clone().negate(), dB).invert(), qA: orient(X.clone().negate(), dA).invert(), qH: orient(dn, dH).invert(),
       qC: orient(X, dC).invert(), qT: orient(X, dT).invert(), qF: orient(Y, dF).invert(),
-      talonY: talon.dot(dF), talonX: talon.dot(xF),
+      pied: { avant: A[n("ball")].toArray(), pied: A[n("foot")].toArray(), talon: e.talon },
       doigts: DOIGTS.map((d) => [1, 2, 3].map((i) => {
         const a = A[n(`${d}_0${i}`)], b = A[n(i < 3 ? `${d}_0${i + 1}` : `${d}_04_leaf`)];
         return { nom: n(`${d}_0${i}`), p: a, axe: unit(new Vector3().crossVectors(b.clone().sub(a), dn)) };
@@ -113,93 +100,114 @@ function preparer(buf, relief, zones) {
         return { nom: n(`thumb_0${i}`), p: a, axe: unit(new Vector3().crossVectors(b.clone().sub(a), new Vector3(-0.35, -0.85, dH.z * 0.4))) };
       }),
     };
-    // Prise sur une barre : la barre se loge au creux de la main, sous la base des doigts,
-    // et chaque phalange vient se coucher dessus (tangente au cylindre), l'une après l'autre
-    const rc = R.cotes[c], mcp = new Vector3();
-    for (const d of rc.doigts) mcp.addScaledVector(d[0].p, 0.25);
-    const G = mcp.clone().addScaledVector(dH, PRISE.avance).addScaledVector(dn, PRISE.rayon + PRISE.creux);
-    rc.barre = { G, doigts: rc.doigts.map((doigt) => {
-      const axe = doigt[0].axe, bouts = [...doigt.map((j) => j.p), A[doigt[2].nom.replace("_03_", "_04_leaf_")]];
-      const x = unit(orth(bouts[1].clone().sub(bouts[0]), axe)), y = new Vector3().crossVectors(axe, x);
-      const en2D = (v) => [v.dot(x), v.dot(y)];
-      const cb = en2D(G.clone().sub(bouts[0])), rho = PRISE.rayon + PRISE.doigt;
-      let p = [0, 0], phi = 0;
-      return [0, 1, 2].map((i) => {
-        const os = en2D(bouts[i + 1].clone().sub(bouts[i])), l = Math.hypot(os[0], os[1]), alpha = Math.atan2(os[1], os[0]);
-        const v = [cb[0] - p[0], cb[1] - p[1]], d = Math.hypot(v[0], v[1]);
-        const rj = Math.hypot(rho, l / 2);   // l'articulation suivante se pose à cette distance : la phalange touche la barre en son milieu
-        const psi = Math.atan2(v[1], v[0]) - Math.acos(borne((d * d + l * l - rj * rj) / (2 * d * l), -1, 1));
-        const ecart = psi - alpha - phi, t = borne(ecart - 2 * Math.PI * Math.round(ecart / (2 * Math.PI)), 0, 1.9);
-        phi += t;
-        p = [p[0] + l * Math.cos(alpha + phi), p[1] + l * Math.sin(alpha + phi)];
-        return t;
-      });
-    }) };
-    // Le pouce passe de l'autre côté de la barre et vient la toucher par en dessous, près de l'index :
-    // ses quatre angles sont cherchés une fois pour toutes, à la préparation du corps
-    const axeB = unit(new Vector3().crossVectors(dH, dn)), rp = PRISE.rayon + PRISE.doigt + 0.002;
-    const loin = (q) => { const v = q.clone().sub(G); return v.addScaledVector(axeB, -v.dot(axeB)).length(); };
-    const cote = Math.sign(rc.pouce[0].p.clone().sub(rc.doigts[0][0].p).dot(axeB)) || 1;
-    const but = G.clone().addScaledVector(unit(dn.clone().multiplyScalar(PRISE.sous[1]).addScaledVector(dH, PRISE.sous[0])), rp)
-      .addScaledVector(axeB, rc.doigts[0][0].p.clone().sub(G).dot(axeB) + cote * PRISE.ecart);
-    const bout = A[n("thumb_04_leaf")], [o1, o2, o3] = rc.pouce;
-    const cout = (a) => {
-      const m = pivot(o1.p, Z, a[0]).multiply(pivot(o1.p, o1.axe, a[1])), j2 = o2.p.clone().applyMatrix4(m);
-      m.multiply(pivot(o2.p, o2.axe, a[2]));
-      const j3 = o3.p.clone().applyMatrix4(m);
-      m.multiply(pivot(o3.p, o3.axe, a[3]));
-      const t = bout.clone().applyMatrix4(m);
-      let s = t.distanceToSquared(but) + 1 * (loin(j3) - rp) ** 2 + 2e-5 * (a[0] ** 2 + a[1] ** 2 + a[2] ** 2 + a[3] ** 2);
-      for (const q of [j2, j3, j2.clone().lerp(j3, 0.5), j3.clone().lerp(t, 0.5), t]) s += 4 * Math.max(0, rp - loin(q)) ** 2;
-      return s;
-    };
-    const bornes = [[-1.6, 1.6], [-1.1, 1.3], [-0.2, 1.1], [-0.1, 0.95]];
-    let mieux = [0, 0, 0, 0], cm = cout(mieux), graine = 7;
-    const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 4000; i++) {
-      const a = bornes.map(([lo, hi]) => lo + (hi - lo) * alea()), ca = cout(a);
-      if (ca < cm) { mieux = a; cm = ca; }
-    }
-    for (let pas = 0.2; pas > 0.004; pas /= 2) for (let tour = 0; tour < 6; tour++) for (let i = 0; i < 4; i++) for (const sg of [-1, 1]) {
-      const a = [...mieux];
-      a[i] = borne(a[i] + sg * pas, bornes[i][0], bornes[i][1]);
-      const ca = cout(a);
-      if (ca < cm) { mieux = a; cm = ca; }
-    }
-    rc.barre.pouce = mieux;
+    // Prises calculées une fois pour toutes sur la vraie peau de la main (voir prises3d.js) :
+    // la barre se loge au creux de la main, chaque phalange se couche dessus, le pouce passe de l'autre côté
+    const { G, D, P, plat } = PRISES[nom][c];
+    Object.assign(R.cotes[c], { barre: G.map((_, i) => ({ G: new Vector3(...G[i]), doigts: D[i], pouce: P[i] })), plat });
   }
   return { e, A, R, pos, oeil, idZone, T, relief, nor: bloc("nor", Float32Array, 4), uv: bloc("uv", Float32Array, 4), ios: bloc("os", Uint8Array, 1),
            poids: bloc("poids", Uint8Array, 1), tri: bloc("tri", Uint16Array, 2), NO: Object.fromEntries(e.os.map((n, i) => [n, i])) };
 }
-function charger(nom) {
+export function charger(nom) {
   const s = sources[nom] ?? fichiers(nom);
   charges[nom] ??= Promise.all([typeof s.bin === "string" ? fetch(s.bin).then((r) => r.arrayBuffer()) : s.bin, image(s.relief), image(s.zones)])
-    .then(([b, r, z]) => preparer(b, r, z));
+    .then(([b, r, z]) => preparer(b, r, z, nom));
   return charges[nom];
 }
 
-// Masque des muscles choisis, aux bords adoucis, lu par le matériau.
-// niveaux : { muscle: intensité de 0 à 1 } (1 partout quand on passe une simple liste)
-function masque(M, niveaux) {
+function texture(sortie, T) {
+  const t = new DataTexture(sortie, T, T, RGFormat);
+  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+
+// Masque des muscles : plein au cœur du muscle, il s'éteint vers ses bords (au lieu d'une plaque à bord net).
+// Canal R : muscle principal ; canal V : muscles d'appui.
+function masque(M, muscles) {
+  const T = M.T, n = T * T, canal = new Uint8Array(32);
+  muscles.forEach((m, i) => { const z = ZONES.indexOf(m); if (z >= 0) canal[z + 1] = i === 0 ? 1 : 2; });
+  // Distance au bord de la zone (deux balayages)
+  const d = new Float32Array(n), id = M.idZone, D = 1.4142;
+  for (let i = 0; i < n; i++) d[i] = canal[id[i]] ? 1e6 : 0;
+  for (let y = 1; y < T - 1; y++) for (let x = 1; x < T - 1; x++) {
+    const i = y * T + x;
+    if (d[i]) d[i] = Math.min(d[i], d[i - 1] + 1, d[i - T] + 1, d[i - T - 1] + D, d[i - T + 1] + D);
+  }
+  const maxi = new Float32Array(32);
+  for (let y = T - 2; y > 0; y--) for (let x = T - 2; x > 0; x--) {
+    const i = y * T + x;
+    if (!d[i]) continue;
+    d[i] = Math.min(d[i], d[i + 1] + 1, d[i + T] + 1, d[i + T + 1] + D, d[i + T - 1] + D);
+    if (d[i] < 1e5) maxi[id[i]] = Math.max(maxi[id[i]], d[i]);
+  }
+  const sortie = new Uint8Array(2 * n);
+  for (const c of [1, 2]) {
+    let a = new Float32Array(n), b = new Float32Array(n);
+    for (let i = 0; i < n; i++) if (d[i] && canal[id[i]] === c) { const x = borne(d[i] / (0.42 * Math.min(maxi[id[i]], 62))); a[i] = 255 * x * (2 - x); }
+    for (let passe = 0; passe < 10; passe++) {
+      for (let i = 1; i < n - 1; i++) b[i] = (a[i - 1] + 2 * a[i] + a[i + 1]) / 4;
+      for (let i = T; i < n - T; i++) a[i] = (b[i - T] + 2 * b[i] + b[i + T]) / 4;
+    }
+    for (let i = 0; i < n; i++) sortie[2 * i + c - 1] = a[i];
+  }
+  return texture(sortie, T);
+}
+
+// Teinte graduée (bilan des muscles travaillés) : chaque zone à son niveau, de 0 à 1, dans le canal R
+function masqueGradue(M, niveaux) {
   const actif = new Uint8Array(32), T = M.T, n = T * T;
   for (const [m, v] of Object.entries(niveaux)) { const i = ZONES.indexOf(m); if (i >= 0) actif[i + 1] = Math.round(255 * borne(v)); }
-  let a = new Uint8Array(n), b = new Uint8Array(n);
+  const a = new Uint8Array(n), b = new Uint8Array(n), sortie = new Uint8Array(2 * n);
   for (let i = 0; i < n; i++) a[i] = actif[M.idZone[i]];
   for (let passe = 0; passe < 14; passe++) {
     for (let i = 1; i < n - 1; i++) b[i] = (a[i - 1] + 2 * a[i] + a[i + 1]) >> 2;
     for (let i = T; i < n - T; i++) a[i] = (b[i - T] + 2 * b[i] + b[i + T]) >> 2;
   }
-  const t = new DataTexture(a, T, T, RedFormat);
-  t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return t;
+  for (let i = 0; i < n; i++) sortie[2 * i] = a[i];
+  return texture(sortie, T);
 }
 
-// muscles : zones à colorer, en liste (toutes à pleine teinte) ou en { muscle: intensité de 0 à 1 } pour une teinte graduée ;
-// silhouette : « homme » ou « femme »
-export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542d) {
-  const gradue = typeof muscles?.[Symbol.iterator] !== "function";
-  const niveaux = gradue ? muscles ?? {} : Object.fromEntries([...muscles].map((m) => [m, 1]));
-  const groupe = new Group(), lueur = { value: 0.25 }, paumes = {}, jetables = [];
+// Chaussure : sections successives du talon à la pointe [x, demi-largeur, milieu z, dessous, dessus]
+function chaussures(NO) {
+  const pos = [], ios = [], poids = [], cote = [], tri = [], N = 28;
+  for (const [s, x] of [[1, "r"], [-1, "l"]]) {
+    const deb = pos.length / 3, pied = NO[`foot_${x}`], avant = NO[`ball_${x}`];
+    for (const [px, l, z, bas, haut] of CHAUSSURE) for (let j = 0; j < N; j++) {
+      const a = (j / N) * 2 * Math.PI, c = Math.cos(a), [y, large] = tourChaussure(l, bas, haut, a);
+      pos.push(px, y, s * (z + large));
+      const w = borne((px - 0.03) / 0.05);
+      ios.push(pied, avant, 0, 0); poids.push(1 - w, w, 0, 0);
+      cote.push(px, y - bas, c * s);
+    }
+    for (let i = 0; i < CHAUSSURE.length - 1; i++) for (let j = 0; j < N; j++) {
+      const a = deb + i * N + j, b = deb + i * N + (j + 1) % N, c = a + N, d = b + N;
+      if (s > 0) tri.push(a, c, b, b, c, d); else tri.push(a, b, c, b, d, c);   // faces vers l'extérieur
+    }
+    // Talon et pointe refermés
+    for (const [i, bout] of [[0, 0], [CHAUSSURE.length - 1, 1]]) for (let j = 1; j < N - 1; j++) {
+      const o = deb + i * N, b = o + j, c = b + 1;
+      if ((s > 0) === !!bout) tri.push(o, c, b); else tri.push(o, b, c);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(ios), 4));
+  g.setAttribute("skinWeight", new Float32BufferAttribute(poids, 4));
+  g.setAttribute("repere", new Float32BufferAttribute(cote, 3));
+  g.setIndex(tri);
+  g.computeVertexNormals();
+  return g;
+}
+
+export const TEINTES = { peau: 0xa67a62, cheveux: 0x1c1512, principal: 0xff2d1a, appui: 0xff9a1f, tissu: 0x35343f, accent: 0xaf52de, bord: 0xb9a7ff };
+
+// muscles : en liste, le premier est le muscle principal, les suivants l'aident ; en { muscle: niveau de 0 à 1 }, un corps
+// neutre teinté de `couleur` selon chaque niveau. fantome : silhouette seule (position à atteindre)
+export function creerCorps(muscles = [], silhouette = "homme", { fantome = false, piedsNus = false, couleur = 0xf2542d } = {}) {
+  const gradue = !Array.isArray(muscles);
+  if (gradue) piedsNus = true;
+  const femme = silhouette === "femme";
+  const groupe = new Group(), lueur = { value: 0.25 }, opacite = { value: 0 }, paumes = {}, jetables = [];
   let M = null, os = null, attente = null, detruit = false;
 
   function monter(modele) {
@@ -213,48 +221,141 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
     geo.setAttribute("skinIndex", new BufferAttribute(new Uint16Array(M.ios), 4));
     geo.setAttribute("skinWeight", new BufferAttribute(M.poids, 4, true));
     geo.setIndex(new BufferAttribute(M.tri, 1));
-    const relief = new Texture(M.relief);
-    relief.flipY = false; relief.anisotropy = 4; relief.needsUpdate = true;
-    const zones = masque(M, niveaux);
-    const mat = new MeshStandardMaterial({ color: 0xd9dade, roughness: 0.56, normalMap: relief, normalScale: new Vector2(1, 1) });
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uCouleur = { value: new Color(couleur) };
-      sh.uniforms.uLueur = lueur;
-      sh.uniforms.uMasque = { value: zones };
-      sh.uniforms.uGradue = { value: gradue ? 1 : 0 };
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 oeil;\nvarying vec3 vOeil;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvOeil = oeil;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vOeil;\nuniform sampler2D uMasque;\nuniform float uGradue;\nuniform vec3 uCouleur;\nuniform float uLueur;\nfloat gMasque = 0.0;\nfloat gOeil = 0.0;\nfloat gCheveu = 0.0;")
-        .replace("#include <color_fragment>", `#include <color_fragment>
-          gCheveu = step(2.0, dot(vOeil, vOeil));
-          gOeil = step(0.25, dot(vOeil, vOeil)) * (1.0 - gCheveu);
-          float creux = texture2D(normalMap, vNormalMapUv).b;
-          float zone = texture2D(uMasque, vNormalMapUv).r;
-          gMasque = mix(smoothstep(0.25, 0.75, zone), zone, uGradue) * (1.0 - 0.3 * smoothstep(0.1, 0.6, creux)) * (1.0 - gOeil) * (1.0 - gCheveu);
-          vec3 peau = mix(diffuseColor.rgb, uCouleur, gMasque * 0.94) * (1.0 - 0.5 * creux);
-          vec3 regard = normalize(vOeil + vec3(1e-5));
-          vec3 globe = mix(vec3(0.9), vec3(0.3, 0.32, 0.36), smoothstep(0.895, 0.915, regard.x));
-          globe = mix(globe, vec3(0.03), smoothstep(0.972, 0.982, regard.x));
-          diffuseColor.rgb = mix(mix(peau, globe, gOeil), vec3(0.17, 0.15, 0.14), gCheveu);`)
-        .replace("#include <normal_fragment_maps>", `if (gOeil + gCheveu < 0.5) {
-            vec3 mapN = vec3((texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale, 0.0);
-            mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));
-            normal = normalize(tbn * mapN);
-          }`)
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += uCouleur * gMasque * uLueur;");
-    };
     os = M.e.os.map(() => new Bone());
-    const mesh = new SkinnedMesh(geo, mat);
-    mesh.bind(new Skeleton(os, os.map(() => new Matrix4())), new Matrix4());
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    jetables.push(geo, mat, relief, zones, mesh.skeleton);
+    const sque = new Skeleton(os, os.map(() => new Matrix4()));
+    jetables.push(geo, sque);
+    const peau = (g, mat, ordre = 0) => {
+      const m = new SkinnedMesh(g, mat);
+      m.bind(sque, new Matrix4());
+      m.castShadow = m.receiveShadow = !fantome;
+      m.frustumCulled = false;
+      m.renderOrder = ordre;
+      jetables.push(mat);
+      groupe.add(m);
+      return m;
+    };
+    if (fantome) {
+      // Contour lumineux seul : on voit où aller sans cacher le corps. Un premier passage écrit la profondeur, pour ne garder que la face avant
+      const sommets = `#include <common>
+        #include <skinning_pars_vertex>
+        varying vec3 vN; varying vec3 vV;
+        void main() {
+          #include <beginnormal_vertex>
+          #include <skinbase_vertex>
+          #include <skinnormal_vertex>
+          #include <defaultnormal_vertex>
+          #include <begin_vertex>
+          #include <skinning_vertex>
+          #include <project_vertex>
+          vN = normalize(transformedNormal); vV = -mvPosition.xyz;
+        }`;
+      peau(geo, new ShaderMaterial({ vertexShader: sommets, fragmentShader: "void main(){ gl_FragColor = vec4(0.0); }", colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }), 5);
+      peau(geo, new ShaderMaterial({
+        uniforms: { uO: opacite, uC: { value: new Color(TEINTES.bord) } }, vertexShader: sommets, transparent: true, depthWrite: false, blending: AdditiveBlending,
+        fragmentShader: `uniform float uO; uniform vec3 uC; varying vec3 vN; varying vec3 vV;
+          void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uC, uO * (0.05 + 0.9 * f * f * f)); }`,
+      }), 6);
+      if (attente) appliquer(...attente);
+      return;
+    }
+    const relief = new Texture(M.relief);
+    relief.flipY = false; relief.anisotropy = 8; relief.needsUpdate = true;
+    const zones = gradue ? masqueGradue(M, muscles) : masque(M, muscles);
+    jetables.push(relief, zones);
+    const commun = { uPrincipal: { value: new Color(gradue ? couleur : TEINTES.principal) }, uAppui: { value: new Color(TEINTES.appui) }, uAccent: { value: new Color(TEINTES.accent) },
+      uCheveux: { value: new Color(TEINTES.cheveux) }, uBord: { value: new Color(TEINTES.bord) }, uLueur: lueur, uMasque: { value: zones } };
+    const matiere = (options, { sommet = "", couleur }) => {
+      const mat = new MeshStandardMaterial(options);
+      mat.customProgramCacheKey = () => sommet + couleur;   // sinon deux tissus partagent le même programme
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, commun);
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 oeil;\nvarying vec3 vOeil;\nvarying vec3 vRepos;")
+          .replace("#include <begin_vertex>", `#include <begin_vertex>\nvOeil = oeil; vRepos = position;\n${sommet}`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace("#include <common>", `#include <common>
+            varying vec3 vOeil; varying vec3 vRepos; uniform sampler2D uMasque; uniform vec3 uPrincipal, uAppui, uAccent, uCheveux, uBord; uniform float uLueur;
+            vec3 gFeu; float gOeil; float gCheveu;
+            float alea(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            gCheveu = step(2.0, dot(vOeil, vOeil));
+            gOeil = step(0.25, dot(vOeil, vOeil)) * (1.0 - gCheveu);
+            float creux = texture2D(normalMap, vNormalMapUv).b;
+            vec2 zone = texture2D(uMasque, vNormalMapUv).rg * (1.0 - gOeil) * (1.0 - gCheveu) * (1.0 - 0.45 * smoothstep(0.05, 0.5, creux));
+            ${couleur}`)
+          .replace("#include <normal_fragment_maps>", `if (gOeil + gCheveu < 0.5) {
+              vec3 mapN = vec3((texture2D(normalMap, vNormalMapUv).xy * 2.0 - 1.0) * normalScale, 0.0);
+              mapN.z = sqrt(max(0.0, 1.0 - dot(mapN.xy, mapN.xy)));
+              normal = normalize(tbn * mapN);
+            }`)
+          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+            totalEmissiveRadiance += gFeu * uLueur;
+            float ras = 1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewPosition)));
+            totalEmissiveRadiance += uBord * 0.16 * ras * ras * ras;`);
+      };
+      return mat;
+    };
+    if (gradue) {
+      peau(geo, matiere({ color: 0xd9dade, roughness: 0.56, normalMap: relief, normalScale: new Vector2(1, 1) }, { couleur: `
+        gFeu = uPrincipal * zone.r;
+        vec3 chair = mix(diffuseColor.rgb, uPrincipal, zone.r * 0.94) * (1.0 - 0.5 * creux);
+        vec3 regard = normalize(vOeil + vec3(1e-5));
+        vec3 globe = mix(vec3(0.9), vec3(0.3, 0.32, 0.36), smoothstep(0.895, 0.915, regard.x));
+        globe = mix(globe, vec3(0.03), smoothstep(0.972, 0.982, regard.x));
+        diffuseColor.rgb = mix(mix(chair, globe, gOeil), vec3(0.17, 0.15, 0.14), gCheveu);` }));
+      if (attente) appliquer(...attente);
+      return;
+    }
+    const feu = `
+      vec3 teinte = mix(uAppui, uPrincipal, step(zone.g, zone.r));
+      float force = max(zone.r, zone.g * 0.8);
+      gFeu = teinte * force;`;
+    const nus = piedsNus ? 1 : 0;
+    peau(geo, matiere({ color: TEINTES.peau, roughness: 0.52, normalMap: relief, normalScale: new Vector2(1.15, 1.15) }, { couleur: `
+      ${nus ? "" : "if (vRepos.y < 0.07) discard;"}
+      ${feu}
+      vec3 chair = diffuseColor.rgb * (1.0 - 0.55 * creux);
+      ${femme ? "" : `// Coupe courte : du front à la nuque
+      float ligne = 1.735 + 0.35 * min(0.0, vRepos.x - 0.02) + 0.02 * smoothstep(0.03, 0.075, abs(vRepos.z)) - 0.35 * max(0.0, 0.0 - vRepos.x) ;
+      float ras0 = smoothstep(-0.012, 0.016, vRepos.y - ligne + 0.006 * (alea(vRepos * 700.0) - 0.5)) * step(1.55, vRepos.y) * (1.0 - gOeil);
+      chair = mix(chair, uCheveux * (0.75 + 0.5 * alea(vRepos * 900.0)), ras0 * 0.88);`}
+      chair = mix(chair, teinte, smoothstep(0.0, 0.75, force) * 0.95);
+      vec3 regard = normalize(vOeil + vec3(1e-5));
+      vec3 globe = mix(vec3(0.85), vec3(0.16, 0.1, 0.06), smoothstep(0.895, 0.915, regard.x));
+      globe = mix(globe, vec3(0.02), smoothstep(0.972, 0.982, regard.x));
+      diffuseColor.rgb = mix(mix(chair, globe, gOeil), uCheveux, gCheveu);` }));
+    // Vêtements : la même surface, décollée du corps, gardée seulement là où il y a du tissu
+    const tissu = (sommet, garde, extra) => peau(geo, matiere({ color: TEINTES.tissu, roughness: 0.92, normalMap: relief, normalScale: new Vector2(0.35, 0.35), side: DoubleSide },
+      { sommet, couleur: `if (gOeil + gCheveu > 0.5 || !(${garde})) discard;\n${feu}\nvec3 etoffe = diffuseColor.rgb;\n${extra}\ndiffuseColor.rgb = mix(etoffe, teinte, force * 0.62); gFeu *= 0.6;` }));
+    tissu("transformed += normal * (0.005 + 0.011 * smoothstep(0.86, 0.72, position.y) + 0.002 * sin(position.y * 60.0 + position.x * 40.0) * smoothstep(0.95, 0.8, position.y));",
+      `vRepos.y > ${femme ? "0.76" : "0.715"} && vRepos.y < ${femme ? "1.03" : "1.035"} && abs(vRepos.z) < 0.3`,
+      `float bande = smoothstep(0.004, 0.0, abs(vRepos.x + 0.03) - 0.013) * step(0.13, abs(vRepos.z)); etoffe = mix(etoffe, uAccent, bande);
+       etoffe *= 1.0 - 0.35 * smoothstep(1.005, 1.008, vRepos.y);`);
+    if (femme) tissu("transformed += normal * 0.004;",
+      "abs(vRepos.z) < 0.175 && ((vRepos.y > 1.13 && vRepos.y < 1.345 + 0.03 * smoothstep(0.05, 0.12, abs(vRepos.z))) || (vRepos.y >= 1.3 && abs(abs(vRepos.z) - 0.085) < 0.017 && vRepos.y < 1.5))",
+      "etoffe = mix(etoffe, uAccent, smoothstep(1.153, 1.15, vRepos.y));");
+    if (!piedsNus) {
+      const gc = chaussures(M.NO), mc = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 });
+      mc.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, commun, { uTissu: { value: new Color(TEINTES.tissu) } });
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 repere;\nvarying vec3 vRep;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvRep = repere;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRep; uniform vec3 uAccent, uTissu, uBord;")
+          .replace("#include <color_fragment>", `#include <color_fragment>
+            vec3 dessus = uTissu * 1.7;
+            float virgule = abs((vRep.y - 0.045) - (vRep.x + 0.03) * 0.45);
+            dessus = mix(dessus, uAccent, smoothstep(0.009, 0.007, virgule) * step(-0.075, vRep.x) * step(vRep.x, 0.035) * step(0.45, abs(vRep.z)));
+            float lacet = step(-0.005, vRep.x) * step(vRep.x, 0.06) * step(abs(vRep.z), 0.42) * step(0.045, vRep.y);
+            dessus = mix(dessus, vec3(0.85), lacet * step(0.55, fract(vRep.x * 75.0)));
+            diffuseColor.rgb = mix(mix(vec3(0.12), vec3(0.8, 0.8, 0.83), step(0.004, vRep.y)), dessus, smoothstep(0.0175, 0.019, vRep.y));`)
+          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+            float ras = 1.0 - max(0.0, dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += uBord * 0.12 * ras * ras * ras;`);
+      };
+      jetables.push(gc);
+      peau(gc, mc);
+    }
     if (attente) appliquer(...attente);
-    groupe.add(mesh);
   }
 
-  function appliquer(sq, serre, barre = {}) {
+  function appliquer(sq, serre) {
     const { A, R, NO, e } = M;
     const mettre = (nom, m) => os[NO[nom]].matrixWorld.copy(m);
     // Tronc : du bassin au thorax, la colonne se partage la courbure
@@ -269,16 +370,19 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
     mettre("Head", delta(qT, A.Head, A.Head.clone().applyMatrix4(DN)));
 
     for (const c of ["d", "g"]) {
-      const k = sq.cotes[c], r = R.cotes[c], n = r.n, f = serre[c] ?? 0.35, tient = barre[c];
+      const k = sq.cotes[c], r = R.cotes[c], n = r.n, f = serre[c] ?? 0.35, tient = k.mode === "barre" || k.mode === "haltere";
       mettre(n("clavicle"), DC);
       // --- Bras ---
-      const P = (paumes[c] = paume(sq, c, paumes[c])), gr = borne(2 * f - 1);
+      const P = tient || k.mode ? k.paume : (paumes[c] = paume(sq, c, paumes[c])), gr = borne(2 * f - 1);
+      const q = borne(k.appui ?? 0) * (r.barre.length - 1), iq = Math.min(r.barre.length - 2, Math.floor(q)), p0 = r.barre[iq], p1 = r.barre[iq + 1], ap = q - iq, entre = (x, y) => x + (y - x) * ap;
       // Main serrée : la barre se loge sous la base des doigts, côté paume
       const qM = orient(P, k.doigts).multiply(r.qH);
       const W = tient
-        ? k.W.clone().addScaledVector(k.doigts, 0.055).sub(r.barre.G.clone().sub(A[n("hand")]).applyQuaternion(qM))   // le creux de la main sur la barre
+        ? k.creux.clone().sub(p0.G.clone().lerp(p1.G, ap).sub(A[n("hand")]).applyQuaternion(qM))   // le creux de la main sur la barre
         : k.W.clone().addScaledVector(k.doigts, (0.055 - 0.088) * gr).addScaledVector(P, -(e.paume + 0.014) * gr);
-      if (P.y < -0.7 && W.y < 0.13) W.y = Math.max(W.y, e.paume + 0.002);   // main à plat : la paume touche le sol
+      if (k.mode === "approche") W.y = Math.max(W.y, e.paume + 0.002);
+      else if (k.mode === "plat") W.y = k.solMain + e.paume + 0.005;
+      else if (P.y < -0.7 && W.y < 0.13) W.y = Math.max(W.y, e.paume + 0.002);   // main à plat : la paume touche le sol
       const S = A[n("upperarm")].clone().applyMatrix4(DC);
       const vB = k.coude.clone().sub(S), vA = W.clone().sub(k.coude), uB = unit(vB), uA = unit(vA);
       const pointe = unit(orth(vB, unit(W.clone().sub(S))), orth(sq.nC.clone().negate(), uB));   // côté de la pointe du coude
@@ -296,12 +400,13 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
       mettre(n("hand"), DM);
       // Doigts : trois charnières qui s'enroulent ; le pouce vient en opposition
       r.doigts.forEach((doigt, nd) => {
-        const m = DM.clone(), plis = tient ? r.barre.doigts[nd] : [1.2 * f, 1.55 * f, 0.95 * f];
+        const m = DM.clone(), plis = tient ? p0.doigts[nd].map((x, i) => entre(x, p1.doigts[nd][i])) : [1.2 * f, 1.55 * f, 0.95 * f];
         doigt.forEach((j, i) => { m.multiply(pivot(j.p, j.axe, plis[i])); mettre(j.nom, m); });
         mettre(doigt[2].nom.replace("_03_", "_04_leaf_"), m);
       });
       // Sur une barre, le pouce passe de l'autre côté et se referme vers l'index
-      const pp = tient ? r.barre.pouce : [-0.85 * f, 0.15 * f, 0.45 * f, 0.7 * f];
+      const pp = (tient ? p0.pouce.map((x, i) => entre(x, p1.pouce[i])) : [-0.3, 0.05, 0.16, 0.25].map((x, i) => x + (r.plat[i] - x) * Math.max(k.pouce ?? 0, borne(1 - f / 0.35))));
+      if (k.leve) pp[1] -= k.leve;
       const m = DM.clone().multiply(pivot(r.pouce[0].p, Z, pp[0]));
       r.pouce.forEach((j, i) => { m.multiply(pivot(j.p, j.axe, pp[i + 1])); mettre(j.nom, m); });
       mettre(n("thumb_04_leaf"), m);
@@ -309,22 +414,10 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
       // --- Jambe ---
       const H = A[n("thigh")].clone().applyMatrix4(DP);
       // Pied calé sur l'avant-pied : c'est lui qui touche le sol (pompes, fentes)
-      const fp = unit(k.O.clone().sub(k.A)), kk = unit(k.K.clone().sub(k.A)), wp = unit(orth(kk, fp), orth(Y, fp));
-      let dir = fp.clone().multiplyScalar(Math.cos(DELTA_PIED)).addScaledVector(wp, -Math.sin(DELTA_PIED));
-      let dos = wp.clone().multiplyScalar(Math.cos(DELTA_PIED)).addScaledVector(fp, Math.sin(DELTA_PIED));
-      const O = k.O.clone();
-      O.y = Math.max(A[n("ball")].y, O.y - 0.005);
-      const ca = r.talonY * dir.y + r.talonX * dos.y, cb = r.talonY * dos.y - r.talonX * dir.y;
-      if (O.y < 0.04 && O.y + ca < 0.014) {
-        // Le talon ne traverse pas le sol : le pied bascule autour de l'avant-pied jusqu'à s'y poser
-        const h = Math.hypot(ca, cb), t0 = Math.atan2(cb, ca), d = Math.acos(borne(-(O.y - A[n("ball")].y) / h, -1, 1));
-        const t = Math.abs(t0 + d) < Math.abs(t0 - d) ? t0 + d : t0 - d;
-        [dir, dos] = [dir.clone().multiplyScalar(Math.cos(t)).addScaledVector(dos, Math.sin(t)), dos.clone().multiplyScalar(Math.cos(t)).addScaledVector(dir, -Math.sin(t))];
-      }
+      const { O, dir, dos, pli } = cadrePied(k, r.pied, piedsNus ? 0 : SEMELLE);
       const qPied = orient(dos, dir).multiply(r.qF), DF = delta(qPied, A[n("ball")], O);
       mettre(n("foot"), DF);
-      const semelle = X.clone().applyQuaternion(qPied), sol = 1 - borne((O.y - 0.05) / 0.09);
-      const DO = DF.clone().multiply(pivot(A[n("ball")], Z, borne(Math.asin(borne(-semelle.y, -1, 1)), 0, 1.25) * sol));
+      const DO = DF.clone().multiply(pivot(A[n("ball")], Z, pli));
       mettre(n("ball"), DO); mettre(n("ball_leaf"), DO);
       const Ac = A[n("foot")].clone().applyMatrix4(DF);
       const vC = k.K.clone().sub(H), vT = Ac.clone().sub(k.K), uC = unit(vC);
@@ -341,11 +434,13 @@ export function creerCorps(muscles = [], silhouette = "homme", couleur = 0xf2542
   charger(silhouette === "femme" ? "femme" : "homme").then(monter).catch(() => {});
   return {
     mesh: groupe,
+    noms: () => M && Object.entries(M.NO).reduce((l, [n, i]) => { l[i] = n; return l; }, []),   // contrôles
     lueur: (x) => { lueur.value = x; },
+    opacite: (x) => { opacite.value = x; groupe.visible = x > 0.004; },
     // serre : fermeture de chaque main, de 0 (à plat) à 1 (poing serré sur une barre)
-    poser(sq, serre = {}, barre = {}) {
-      if (M) appliquer(sq, serre, barre);
-      else attente = [sq, serre, barre];
+    poser(sq, serre = {}) {
+      if (M) appliquer(sq, serre);
+      else attente = [sq, serre];
     },
     detruire() { detruit = true; for (const j of jetables) j.dispose(); },
   };

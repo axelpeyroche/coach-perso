@@ -36,10 +36,10 @@ export default function CorpsNiveaux({ niveaux, silhouette = "homme", couleur = 
     hote.current.prepend(canvas);
 
     const sc = new Scene(), tour = new Group();
-    tour.position.set(0, 0.77, 0);
+    tour.position.set(0, 0.8, 0);
     sc.add(tour);
     const cam = new PerspectiveCamera(32, L / H, 0.05, 30);
-    cam.position.set(0, 0, 3.6);
+    cam.position.set(0, 0, 3.95); // le chignon de la silhouette femme doit tenir dans le cadre
     tour.add(cam);
     sc.add(new HemisphereLight(0xffffff, 0x26262e, 1.25));
     // Mêmes lumières que la séance guidée, attachées à la caméra : l'éclairage reste le même pendant la rotation
@@ -49,7 +49,7 @@ export default function CorpsNiveaux({ niveaux, silhouette = "homme", couleur = 
       l.target = cible;
       tour.add(l, cible);
     }
-    const corps = creerCorps(JSON.parse(cle), silhouette, couleur);
+    const corps = creerCorps(JSON.parse(cle), silhouette, { couleur });
     corps.lueur(0.12);
     corps.poser(squelette(REPOS), { d: 0.35, g: 0.35 });
     sc.add(corps.mesh);
