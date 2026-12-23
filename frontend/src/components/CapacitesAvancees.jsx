@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import {
   BarChart, Bar, LineChart, Line, ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, ReferenceLine, Cell,
+  ReferenceLine, Cell,
 } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import clsx from "clsx";
 import Card from "./Card";
 import { Chevron, Segmente } from "./ui";
@@ -86,7 +87,7 @@ export function CourbeAllure({ c, className }) {
     <Card className={className}>
       <Entete titre="Courbe allure–durée" couleur={BLEU} aide="courbe_allure"
         sousTitre={`Ta meilleure allure sur chaque durée, de 10 s à 3 h${prog != null ? ` · ${signe(prog)} sur la saison précédente` : ""}`} />
-      <ResponsiveContainer width="100%" height={250}>
+      <CadreGraphique label="Courbe allure–durée" width="100%" height={250}>
         <LineChart data={data} margin={{ left: 4, right: 0, top: 6 }}>
           <CartesianGrid {...grille} />
           <XAxis dataKey="sec" type="number" scale="log" domain={[10, 10800]} ticks={GRADUATIONS} {...axeX}
@@ -94,12 +95,12 @@ export function CourbeAllure({ c, className }) {
           <YAxis {...axeY} domain={[(min) => Math.floor((min - 1) / 5) * 5, (max) => Math.ceil((max + 1) / 5) * 5]} tickCount={6}
             allowDecimals={false} tickFormatter={(v) => nombre(v, 0)} width={30} />
           <Tooltip cursor={ligneCurseur} content={<BulleCourbe />} />
-          <Line dataKey="record" stroke={GRIS} strokeWidth={1.5} strokeDasharray="4 3" dot={false} connectNulls isAnimationActive={false} />
-          <Line dataKey="precedente" stroke={CYAN} strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
-          <Line dataKey="modele" stroke={ORANGE} strokeWidth={1.5} strokeDasharray="2 3" dot={false} connectNulls isAnimationActive={false} />
-          <Line dataKey="saison" stroke={BLEU} strokeWidth={3} dot={<PointSaison />} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
+          <Line dataKey="record" name="Record, en km/h" stroke={GRIS} strokeWidth={1.5} strokeDasharray="4 3" dot={false} connectNulls isAnimationActive={false} />
+          <Line dataKey="precedente" name="Saison précédente, en km/h" stroke={CYAN} strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
+          <Line dataKey="modele" name="Modèle, en km/h" stroke={ORANGE} strokeWidth={1.5} strokeDasharray="2 3" dot={false} connectNulls isAnimationActive={false} />
+          <Line dataKey="saison" name="Cette saison, en km/h" stroke={BLEU} strokeWidth={3} dot={<PointSaison />} activeDot={{ r: 5 }} connectNulls isAnimationActive={false} />
         </LineChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
       <Legende items={[
         { label: "Cette saison (12 mois)", couleur: BLEU }, ...(c.a_precedente ? [{ label: "Saison précédente", couleur: CYAN }] : []),
         { label: "Record", couleur: GRIS }, ...(c.modele ? [{ label: "Modèle allure critique", couleur: ORANGE }] : []),
@@ -204,7 +205,7 @@ export function EquilibreCharges({ c }) {
       <div className="grid gap-x-5 gap-y-4 lg:grid-cols-2 mt-4">
         <div className="min-w-0">
           <p className="text-[12px] font-medium text-label-2 mb-1">Jambes et cœur, base 100 = ta moyenne</p>
-          <ResponsiveContainer width="100%" height={190}>
+          <CadreGraphique label="Charge des jambes et du cœur, base 100" width="100%" height={190}>
             <LineChart data={data} margin={{ left: 4, right: 0, top: 6 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -214,12 +215,12 @@ export function EquilibreCharges({ c }) {
               <Line dataKey="idx_cardio" name="Cœur" stroke={ROUGE} strokeWidth={2} dot={{ r: 2, strokeWidth: 0, fill: ROUGE }} isAnimationActive={false} />
               <Line dataKey="idx_meca" name="Jambes" stroke={ORANGE} strokeWidth={3} dot={{ r: 2.5, strokeWidth: 0, fill: ORANGE }} isAnimationActive={false} />
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "Jambes (km à pied + D− ÷ 100)", couleur: ORANGE }, { label: "Cœur (charge hors musculation)", couleur: ROUGE }]} />
         </div>
         <div className="min-w-0">
           <p className="text-[12px] font-medium text-label-2 mb-1">Charge par discipline, par tranche de 7 jours</p>
-          <ResponsiveContainer width="100%" height={190}>
+          <CadreGraphique label="Charge par discipline, par tranche de 7 jours" width="100%" height={190}>
             <BarChart data={data} margin={{ left: 4, right: 0, top: 6 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -230,7 +231,7 @@ export function EquilibreCharges({ c }) {
                   radius={i === DISCIPLINES.length - 1 ? [4, 4, 0, 0] : 0} />
               ))}
             </BarChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={DISCIPLINES.map(([cle, nom, couleur]) => ({ label: c.parts ? `${nom} ${c.parts[cle]} %` : nom, couleur }))} />
         </div>
       </div>
@@ -365,11 +366,11 @@ export function SeuilAerobie({ s }) {
         </div>
         {pts.length >= 2 && (
           <div className="lg:col-span-2 min-w-0">
-            <ResponsiveContainer width="100%" height={230}>
+            <CadreGraphique label="Dérive cardiaque selon la fréquence cardiaque" width="100%" height={230}>
               <ScatterChart margin={{ left: 4, right: 0, top: 14, bottom: 0 }}>
                 <CartesianGrid {...grille} />
-                <XAxis dataKey="fc" type="number" domain={bornes} {...axeX} tickCount={6} unit="" />
-                <YAxis dataKey="y" type="number" domain={[-3, DERIVE_MAX]} ticks={[0, 5, 10, 15]} {...axeY} width={34}
+                <XAxis dataKey="fc" name="fréquence cardiaque" type="number" domain={bornes} {...axeX} tickCount={6} unit="" />
+                <YAxis dataKey="y" name="dérive" type="number" domain={[-3, DERIVE_MAX]} ticks={[0, 5, 10, 15]} {...axeY} width={34}
                   tickFormatter={(v) => (v >= DERIVE_MAX ? "15+" : `${v} %`)} />
                 <ZAxis range={[70, 70]} />
                 <Tooltip cursor={{ strokeDasharray: "3 3", stroke: GRIS, strokeOpacity: 0.4 }} content={<BulleDerive />} />
@@ -379,10 +380,10 @@ export function SeuilAerobie({ s }) {
                 {s.fc && <ReferenceLine x={s.fc} stroke={VERT} strokeWidth={2}
                   label={{ value: "Seuil", position: "top", fontSize: 10, fill: VERT, dx: s.z2_max && Math.abs(s.z2_max - s.fc) < 6 ? (s.fc < s.z2_max ? -14 : 14) : 0 }} />}
                 <Scatter data={pts} isAnimationActive={false}>
-                  {pts.map((p) => <Cell key={p.activite_id} fill={p.stable ? VERT : ORANGE} fillOpacity={0.85} />)}
+                  {pts.map((p) => <Cell key={p.activite_id} fill={p.stable ? VERT : ORANGE} fillOpacity={0.85} stroke="rgb(var(--surface))" strokeWidth={1} />)}
                 </Scatter>
               </ScatterChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
             <Legende items={[{ label: "Sortie stable (dérive < 5 %)", couleur: VERT }, { label: "Sortie qui dérive", couleur: ORANGE }]} />
             <p className="text-[11px] text-label-2 mt-1">En abscisse la FC moyenne de la sortie, en ordonnée sa dérive cardiaque.</p>
           </div>
@@ -577,7 +578,7 @@ export function Simulateur({ s }) {
           </div>
         </div>
         <div className="lg:col-span-3 min-w-0">
-          <ResponsiveContainer width="100%" height={260}>
+          <CadreGraphique label="Forme et fraîcheur, passées et projetées" width="100%" height={260}>
             <LineChart data={data} margin={{ left: 4, right: 0, top: 14 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="jour" {...axeX} tickFormatter={court} minTickGap={36} />
@@ -590,7 +591,7 @@ export function Simulateur({ s }) {
               <Line dataKey="forme_p" name="Forme projetée" stroke={BLEU} strokeWidth={2.5} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               <Line dataKey="fraicheur_p" name="Fraîcheur projetée" stroke={VERT} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "Forme (charge de fond)", couleur: BLEU }, { label: "Fraîcheur", couleur: VERT }]} />
           <p className="text-[11px] text-label-2 mt-1">Trait plein : 4 dernières semaines. Pointillés : projection.</p>
           <div className="space-y-2 mt-3">

@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, ReferenceLine } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceArea, ReferenceLine } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import { getFlux } from "../api";
 import { sportInfo, fmtDuree, nombre, APPUIE } from "../carnet";
 import Feuille from "./Feuille";
@@ -110,7 +111,7 @@ const Graphe = memo(function Graphe({ s, lignes, axe, ticksX, onSurvol, repere, 
   return (
     <div className="h-[132px] md:h-[150px] -mx-1 select-none" style={{ touchAction: "pan-y" }}
       onTouchEnd={() => onSurvol(null)} onTouchCancel={() => onSurvol(null)}>
-      <ResponsiveContainer width="100%" height="100%">
+      <CadreGraphique label={s.nom} width="100%" height="100%">
         <AreaChart data={lignes} syncId="seance" margin={{ top: 6, right: 0, bottom: 0, left: 0 }}
           onMouseMove={(e) => onSurvol(idx(e))}
           onMouseDown={(e) => { appui.current = idx(e); }}
@@ -144,7 +145,7 @@ const Graphe = memo(function Graphe({ s, lignes, axe, ticksX, onSurvol, repere, 
               strokeDasharray="3 3" fill="none" connectNulls={false} isAnimationActive={false} dot={false} activeDot={false} />
           )}
         </AreaChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
     </div>
   );
 });

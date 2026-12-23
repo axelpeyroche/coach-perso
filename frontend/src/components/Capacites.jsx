@@ -3,7 +3,8 @@
 import { Selecteur } from "./Menu";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import clsx from "clsx";
 import Card from "./Card";
 import Aide from "./Aide";
@@ -376,7 +377,7 @@ function VolumeHebdo({ m }) {
         <Tuile label="Moyenne" value={moyenne != null ? nb(Math.round(moyenne)) : "—"} sub="par semaine active" />
       </div>
       <div className="h-[190px] -ml-2">
-        <ResponsiveContainer width="100%" height="100%">
+        <CadreGraphique label="Séries de musculation par semaine" width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} interval="preserveStartEnd" minTickGap={24} />
@@ -387,7 +388,7 @@ function VolumeHebdo({ m }) {
                 radius={i === REGIONS.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
             ))}
           </BarChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       </div>
       <Legende items={REGIONS.map(([, label, couleur]) => ({ label, couleur }))} />
     </Card>
@@ -427,7 +428,7 @@ function Progression({ m }) {
       </div>
       {data.length >= 2 ? (
         <div className="h-[170px] -ml-2">
-          <ResponsiveContainer width="100%" height="100%">
+          <CadreGraphique label={`Progression : ${ex.nom}`} width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} interval="preserveStartEnd" minTickGap={24} />
@@ -437,7 +438,7 @@ function Progression({ m }) {
               <Line dataKey="valeur" name={mes.label} stroke={VIOLET} strokeWidth={2.5} dot={{ r: 3.5, fill: VIOLET, strokeWidth: 0 }}
                 activeDot={{ r: 5 }} isAnimationActive={false} />
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
         </div>
       ) : <Message>Une seule séance pour l'instant : la courbe apparaîtra à la prochaine.</Message>}
       <ul className="mt-2 divide-y divide-separateur">
@@ -480,7 +481,7 @@ function ProchesEchec({ m }) {
       <Entete titre="Séries proches de l'échec" couleur={VIOLET} aide="muscu_echec"
         sousTitre={p != null ? `${e.proches_4s} séries dures sur ${e.series_4s} en 4 semaines` : "Ressenti noté en séance guidée"} />
       <div className="h-[170px] -ml-2">
-        <ResponsiveContainer width="100%" height="100%">
+        <CadreGraphique label="Séries proches de l'échec par semaine" width="100%" height="100%">
           <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} interval="preserveStartEnd" minTickGap={24} />
@@ -491,7 +492,7 @@ function ProchesEchec({ m }) {
                 radius={i === DIFFICULTES.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
             ))}
           </BarChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       </div>
       <Legende items={DIFFICULTES.map(([, label, couleur]) => ({ label, couleur }))} />
       {lecture && <div className="mt-3"><Message ton={lecture[0]}>{lecture[1]}</Message></div>}

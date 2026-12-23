@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Selecteur } from "./Menu";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import clsx from "clsx";
 import Card from "./Card";
 import Feuille from "./Feuille";
@@ -206,7 +207,7 @@ function DetailDouleur({ d, jour, onClose, onJournal }) {
           {data.length >= 2 ? (
             <div>
               <p className="text-[15px] font-semibold mb-1.5">Évolution</p>
-              <ResponsiveContainer width="100%" height={150}>
+              <CadreGraphique label="Intensité de la douleur dans le temps" width="100%" height={150}>
                 <LineChart data={data} margin={{ left: 0, right: 6, top: 6 }}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -215,7 +216,7 @@ function DetailDouleur({ d, jour, onClose, onJournal }) {
                   <Tooltip content={<InfoBulle format={(v) => `${v}/10`} />} />
                   <Line dataKey="intensite" name="Intensité" stroke="rgb(var(--orange))" strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: "rgb(var(--orange))" }} isAnimationActive={false} />
                 </LineChart>
-              </ResponsiveContainer>
+              </CadreGraphique>
             </div>
           ) : d.en_cours && <p className="text-[13px] text-label-2">Note l'intensité chaque jour : la courbe d'évolution apparaît dès le deuxième relevé.</p>}
         </div>
@@ -270,6 +271,69 @@ function LigneDouleur({ d, onClick }) {
   );
 }
 
+// Frise : une ligne par zone, une barre par épisode, colorée selon l'intensité relevée
+const JOUR_MS = 86_400_000;
+const temps = (iso) => Date.parse(`${iso}T12:00:00Z`);
+function FriseDouleurs({ douleurs, jour, onOuvrir }) {
+  const fin = temps(jour) + JOUR_MS;
+  const premier = Math.min(...douleurs.map((d) => temps(d.debut)));
+  // De 3 à 12 mois : assez pour couvrir la plus ancienne douleur, sans remonter au-delà d'un an
+  const debut = Math.max(fin - 365 * JOUR_MS, Math.min(premier - 7 * JOUR_MS, fin - 91 * JOUR_MS));
+  const visibles = douleurs.filter((d) => temps(d.fin ?? jour) >= debut);
+  if (!visibles.length) return null;
+  const x = (t) => Math.max(0, Math.min(100, ((t - debut) / (fin - debut)) * 100));
+  const zones = [...new Set(visibles.map((d) => d.label))].map((label) => ({ label, liste: visibles.filter((d) => d.label === label) }));
+  const mois = [];
+  for (let m = new Date(debut); ;) {
+    m = new Date(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1, 12));
+    if (m.getTime() >= fin) break;
+    mois.push({ t: m.getTime(), nom: fmtDate(m.toISOString().slice(0, 10), { month: "short" }) });
+  }
+  const pas = mois.length > 6 ? 2 : 1;
+  const segments = (d) => {
+    const arret = d.fin ? temps(d.fin) + JOUR_MS : fin;
+    const pts = [{ t: temps(d.debut), i: null }, ...d.releves.map((r) => ({ t: temps(r.jour), i: r.intensite }))];
+    return pts.map((p, k) => ({ de: p.t, a: pts[k + 1]?.t ?? arret, i: p.i })).filter((s) => s.a > s.de && s.a > debut);
+  };
+  return (
+    <Card title="Dans le temps">
+      <ul className="space-y-2.5">
+        {zones.map(({ label, liste }) => (
+          <li key={label} className="flex items-center gap-3">
+            <span className="w-24 sm:w-32 shrink-0 text-[13px] truncate" title={label}>{label}</span>
+            <span className="relative flex-1 h-6 rounded-md bg-remplissage overflow-hidden">
+              {mois.map((m) => <span key={m.t} aria-hidden className="absolute inset-y-0 w-px bg-separateur" style={{ left: `${x(m.t)}%` }} />)}
+              {liste.map((d) => {
+                const g = x(temps(d.debut)), l = x(d.fin ? temps(d.fin) + JOUR_MS : fin) - g;
+                return (
+                  <button key={d.id} type="button" onClick={() => onOuvrir(d.id)}
+                    className="absolute inset-y-1 rounded overflow-hidden active:opacity-60" style={{ left: `${g}%`, width: `${l}%`, minWidth: 6 }}
+                    title={`${court(d.debut)} → ${d.fin ? court(d.fin) : "en cours"}`}
+                    aria-label={`${label}, du ${court(d.debut)} ${d.fin ? `au ${court(d.fin)}` : "à aujourd'hui"}${d.intensite_max != null ? `, pic ${d.intensite_max} sur 10` : ""}`}>
+                    {segments(d).map((s) => (
+                      <span key={s.de} className="absolute inset-y-0" style={{
+                        left: `${((x(s.de) - g) / (l || 1)) * 100}%`, width: `${((x(s.a) - x(s.de)) / (l || 1)) * 100}%`, background: couleurIntensite(s.i) }} />
+                    ))}
+                  </button>
+                );
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div aria-hidden className="flex gap-3 mt-1.5">
+        <span className="w-24 sm:w-32 shrink-0" />
+        <span className="relative flex-1 h-4 text-[11px] text-label-2">
+          {mois.map((m, k) => k % pas === 0 && x(m.t) < 94 && (
+            <span key={m.t} className="absolute" style={{ left: `${x(m.t)}%` }}>{m.nom}</span>
+          ))}
+        </span>
+      </div>
+      <p className="text-[12px] text-label-2 mt-2">Couleur = intensité relevée ; gris = pas encore notée.</p>
+    </Card>
+  );
+}
+
 // ── Journal des douleurs ──────────────────────────────────────────────────
 export function JournalDouleurs() {
   const qc = useQueryClient();
@@ -318,6 +382,7 @@ export function JournalDouleurs() {
               <div className="divide-y divide-separateur">{enCours.map((d) => <LigneDouleur key={d.id} d={d} onClick={() => setOuverte(d.id)} />)}</div>
             ) : <p className="text-[15px] text-label-2 px-4 pb-4">Aucune douleur en cours. Tant mieux.</p>}
           </Card>
+          {j.douleurs.length > 0 && <FriseDouleurs douleurs={j.douleurs} jour={j.jour} onOuvrir={setOuverte} />}
           {j.signalements.length > 0 && (
             <Card title="Signalé pendant tes séances">
               <ul className="space-y-2.5">

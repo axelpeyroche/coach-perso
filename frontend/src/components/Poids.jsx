@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea,
+  ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceArea,
 } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import Card from "./Card";
 import ModalPoids from "./ModalPoids";
 import Aide from "./Aide";
@@ -225,7 +226,7 @@ export default function PoidsAnalyse() {
             </div>
             <Segmente valeur={periode} onChange={setChoix} options={PERIODES} />
           </div>
-          <ResponsiveContainer width="100%" height={280}>
+          <CadreGraphique label="Évolution du poids" width="100%" height={280}>
             <ComposedChart data={serie} margin={{ left: 0, right: 0, top: 6 }}>
               <defs>
                 <linearGradient id="degradePoids" x1="0" y1="0" x2="0" y2="1">
@@ -248,7 +249,7 @@ export default function PoidsAnalyse() {
                 dot={{ r: serie.length > 60 ? 1.5 : 3, fill: VIOLET, strokeWidth: 0 }} activeDot={{ r: 5, strokeWidth: 2, stroke: "#fff" }} />
               <Line dataKey="moy" name="Tendance" type="monotone" stroke={VIOLET} strokeWidth={3} dot={false} activeDot={false} />
             </ComposedChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[
             { label: "Pesées", couleur: `${VIOLET}88` },
             { label: "Tendance lissée", couleur: VIOLET },

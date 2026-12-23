@@ -3,7 +3,8 @@ import { Selecteur } from "./Menu";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import clsx from "clsx";
 import Card from "./Card";
 import { Chevron } from "./ui";
@@ -51,8 +52,7 @@ const Ecart = ({ r }) => r?.ecart_texte ? (
     style={{ color: r.mieux == null ? GRIS : r.mieux ? VERT : ROUGE }}>{r.ecart_texte}</span>
 ) : null;
 
-function Protocole({ p, bornes }) {
-  const [ouvert, setOuvert] = useState(false);
+function Protocole({ p, bornes, ouvert, setOuvert }) {
   const [saisie, setSaisie] = useState(false);
   const [jour, setJour] = useState(() => isoPlus(bornes.min, 7));
   const rafraichir = useRafraichir();
@@ -60,7 +60,7 @@ function Protocole({ p, bornes }) {
   const annuler = useMutation({ mutationFn: () => supprimerPrevue(p.prochain.id), onSuccess: rafraichir });
   const d = p.dernier;
   return (
-    <li className="tuile p-3 min-w-0">
+    <li className="tuile p-3 min-w-0 flex flex-col">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[15px] font-semibold leading-5">{p.titre}</p>
@@ -86,7 +86,7 @@ function Protocole({ p, bornes }) {
       </div>
 
       {saisie ? (
-        <div className="mt-2.5 space-y-2">
+        <div className="mt-auto pt-2.5 space-y-2">
           <label className="block">
             <span className="text-[12px] font-medium text-label-2">Jour du test</span>
             <input type="date" className="champ w-full mt-1" value={jour} min={bornes.min} max={bornes.max}
@@ -101,7 +101,7 @@ function Protocole({ p, bornes }) {
           {planifier.isError && <p className="text-[12px] text-ios-red">{planifier.error?.response?.data?.detail || "Impossible d'ajouter ce test."}</p>}
         </div>
       ) : (
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <div className="mt-auto pt-2.5 flex flex-wrap items-center gap-2">
           {p.prochain ? (
             <>
               <Link to="/plan" className="btn-teinte btn-sm">Voir dans le plan</Link>
@@ -155,19 +155,25 @@ function Protocole({ p, bornes }) {
 }
 
 export function Tests({ t }) {
+  const [deroule, setDeroule] = useState(null);   // un seul déroulé ouvert à la fois
   if (!t?.protocoles?.length) return null;
   const faits = t.protocoles.filter((p) => p.dernier).length;
   return (
     <Card>
       <Entete titre="Tests guidés" couleur={INDIGO} aide="tests_guides"
         sousTitre={`${faits} test${faits > 1 ? "s" : ""} sur ${t.protocoles.length} déjà mesuré${faits > 1 ? "s" : ""} · reconnus tout seuls à la synchro`} />
-      <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3 items-start">
-        {t.protocoles.map((p) => <Protocole key={p.cle} p={p} bornes={{ min: t.min_jour, max: t.max_jour }} />)}
+      {/* Cartes d'une même hauteur ; un déroulé ouvert n'étire pas ses voisines */}
+      <ul className={clsx("grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3", deroule && "items-start")}>
+        {t.protocoles.map((p) => (
+          <Protocole key={p.cle} p={p} bornes={{ min: t.min_jour, max: t.max_jour }}
+            ouvert={deroule === p.cle} setOuvert={(o) => setDeroule(o ? p.cle : null)} />
+        ))}
+        <li className="tuile p-3 min-w-0 text-[13px] text-label-2 leading-[18px]">
+          <p className="text-[15px] font-semibold text-label leading-5 mb-1">Comment ça marche</p>
+          Un test planifié s'ajoute à ton plan. Une fois la séance faite et synchronisée, le résultat est calculé et comparé au précédent.
+          Une séance dont le titre contient le nom du test est reconnue aussi.
+        </li>
       </ul>
-      <p className="text-[12px] text-label-2 leading-4 mt-3">
-        Un test planifié s'ajoute à ton plan. Une fois la séance faite et synchronisée, le résultat est calculé et comparé au précédent.
-        Une séance dont le titre contient le nom du test est reconnue aussi.
-      </p>
     </Card>
   );
 }
@@ -194,7 +200,7 @@ function Profil({ o }) {
   const bas = Math.floor((Math.min(...alts) - 20) / 50) * 50, haut = Math.ceil((Math.max(...alts) + 20) / 50) * 50;
   return (
     <div className="h-[150px] -mx-1">
-      <ResponsiveContainer width="100%" height="100%">
+      <CadreGraphique label="Profil d'altitude du parcours" width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 6, right: 0, bottom: 0, left: 4 }}>
           <defs>
             <linearGradient id={`profil-${o.id}`} x1="0" y1="0" x2="0" y2="1">
@@ -208,7 +214,7 @@ function Profil({ o }) {
           {o.passages.slice(0, -1).map((p) => <ReferenceLine key={p.km} x={p.km} stroke={GRIS} strokeOpacity={0.25} strokeDasharray="2 3" />)}
           <Area type="monotone" dataKey="alt" stroke={BLEU} strokeWidth={1.8} fill={`url(#profil-${o.id})`} isAnimationActive={false} />
         </AreaChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
     </div>
   );
 }

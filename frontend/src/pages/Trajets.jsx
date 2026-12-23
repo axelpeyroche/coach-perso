@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
+import CadreGraphique from "../components/CadreGraphique";
 import ActiviteLigne from "../components/ActiviteLigne";
 import Card from "../components/Card";
 import FicheActivite from "../components/FicheActivite";
@@ -37,7 +38,7 @@ function ParMois({ mois }) {
   return (
     <Card>
       <Segmente className="mb-3" valeur={mesure} onChange={setMesure} options={[["km", "Kilomètres"], ["h", "Heures"]]} />
-      <ResponsiveContainer width="100%" height={220}>
+      <CadreGraphique label="Trajets par mois" width="100%" height={220}>
         <BarChart data={donnees} margin={{ left: 0, right: 0, top: 4 }}>
           <CartesianGrid {...grille} />
           <XAxis dataKey="label" {...axeX} interval="equidistantPreserveStart" />
@@ -48,7 +49,7 @@ function ParMois({ mois }) {
               radius={i === presents.length - 1 ? [4, 4, 0, 0] : 0} />
           ))}
         </BarChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
       {presents.length > 1 && <Legende items={presents.map((s) => ({ label: SPORTS[s].label, couleur: SPORTS[s].couleur }))} />}
     </Card>
   );

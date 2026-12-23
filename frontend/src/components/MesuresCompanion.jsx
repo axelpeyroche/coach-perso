@@ -1,6 +1,7 @@
 import { useState } from "react";
 import clsx from "clsx";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import { axeX, axeY, grille, InfoBulle, Legende, GRIS } from "./graphiques";
 import Card from "./Card";
 import Aide from "./Aide";
@@ -197,7 +198,7 @@ export function AsymetrieMarche() {
         <>
           <Chiffre valeur={nombre(m.derniere.valeur, 1)} unite="%" />
           {pts.length > 1 && (
-            <ResponsiveContainer width="100%" height={120} className="mt-2">
+            <CadreGraphique label="Asymétrie de marche" width="100%" height={120} className="mt-2">
               <LineChart data={pts} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -206,7 +207,7 @@ export function AsymetrieMarche() {
                 <ReferenceLine y={SEUIL_ASYM} stroke={ORANGE} strokeDasharray="4 4" />
                 <Line dataKey="valeur" name="Asymétrie" stroke={VERT} strokeWidth={2} dot={{ r: 1.5, strokeWidth: 0, fill: VERT }} connectNulls />
               </LineChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           )}
         </>
       ) : <Vide>{mt.apple || !mt.montre ? "Active « Walking asymmetry » dans Intervals Companion : elle est mesurée par l'iPhone pendant la marche."

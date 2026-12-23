@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import Card from "./Card";
 import Aide from "./Aide";
 import FicheActivite from "./FicheActivite";
@@ -32,7 +33,7 @@ function Cumul({ a }) {
           a.projection && `à ce rythme, ${nombre(a.projection, 0)} km fin décembre`].filter(Boolean).join(" · ")}
       </p>
       <div className="h-[190px] mt-3 -mr-2">
-        <ResponsiveContainer width="100%" height="100%">
+        <CadreGraphique label="Distance cumulée dans l'année" width="100%" height="100%">
           <LineChart data={a.points} margin={{ top: 6, right: 0, bottom: 0, left: 4 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="jour" {...axeX} interval="preserveStartEnd" minTickGap={34}
@@ -43,7 +44,7 @@ function Cumul({ a }) {
             {o && <Line name="Objectif" dataKey="objectif" stroke={ORANGE} strokeWidth={1.6} strokeDasharray="5 4" dot={false} isAnimationActive={false} />}
             <Line name={String(a.annee)} dataKey="actuel" stroke={BLEU} strokeWidth={2.6} dot={false} connectNulls={false} isAnimationActive={false} />
           </LineChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       </div>
       <Legende items={[
         { label: String(a.annee), couleur: BLEU },

@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, 
 } from "recharts";
+import CadreGraphique, { TitreGraphique } from "../components/CadreGraphique";
 import clsx from "clsx";
 import { Link } from "react-router-dom";
 import Card from "../components/Card";
@@ -45,7 +46,7 @@ function Graphe({ titre, couleur, sousTitre, action, children, note }) {
         </div>
         {action}
       </div>
-      {children}
+      <TitreGraphique.Provider value={titre}>{children}</TitreGraphique.Provider>
       {note && <p className="text-[12px] text-label-2 mt-3">{note}</p>}
     </Card>
   );
@@ -183,7 +184,7 @@ export default function StatsCarnet() {
                   sousTitre="26 dernières semaines">
                   <Segmente className="mb-3" valeur={metrique} onChange={setMetrique}
                     options={[["heures", "Heures"], ["km", "Km à pied"], ["charge", "Charge"]]} />
-                  <ResponsiveContainer width="100%" height={220}>
+                  <CadreGraphique width="100%" height={220}>
                     <BarChart data={s.semaines} margin={{ left: 0, right: 0, top: 4 }}>
                       <CartesianGrid {...grille} />
                       <XAxis dataKey="label" {...axeX} interval={3} />
@@ -197,7 +198,7 @@ export default function StatsCarnet() {
                       {metrique === "km" && <Bar dataKey="km_pied" name="Km course + trail" fill={CYAN} radius={[4, 4, 4, 4]} maxBarSize={14} />}
                       {metrique === "charge" && <Bar dataKey="charge" name="Charge" fill={ORANGE} radius={[4, 4, 4, 4]} maxBarSize={14} />}
                     </BarChart>
-                  </ResponsiveContainer>
+                  </CadreGraphique>
                   {metrique === "heures" && sportsPresents.length > 1 && (
                     <Legende items={sportsPresents.map((k) => ({ label: SPORTS[k].label, couleur: SPORTS[k].couleur }))} />
                   )}
@@ -229,7 +230,7 @@ export default function StatsCarnet() {
             </div>
 
             <Graphe titre="Volume mensuel" couleur={BLEU} sousTitre="12 derniers mois">
-              <ResponsiveContainer width="100%" height={200}>
+              <CadreGraphique width="100%" height={200}>
                 <BarChart data={s.mois} margin={{ left: 0, right: 0, top: 4 }} barGap={2}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="label" {...axeX} />
@@ -239,7 +240,7 @@ export default function StatsCarnet() {
                   <Bar dataKey="duree_h" name="Heures" fill={BLEU} radius={[4, 4, 4, 4]} maxBarSize={12} />
                   <Bar dataKey="km_pied" name="Km à pied" fill={CYAN} radius={[4, 4, 4, 4]} maxBarSize={12} />
                 </BarChart>
-              </ResponsiveContainer>
+              </CadreGraphique>
               <Legende items={[{ label: "Heures", couleur: BLEU }, { label: "Km à pied", couleur: CYAN }]} />
             </Graphe>
           </Section>
@@ -250,7 +251,7 @@ export default function StatsCarnet() {
                 {allures.length < 2 ? (
                   <p className="text-[15px] text-label-2">Pas encore assez de sorties course/trail avec distance.</p>
                 ) : (
-                  <ResponsiveContainer width="100%" height={200}>
+                  <CadreGraphique width="100%" height={200}>
                     <LineChart data={allures} margin={{ left: 0, right: 0, top: 4 }}>
                       <CartesianGrid {...grille} />
                       <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -261,14 +262,14 @@ export default function StatsCarnet() {
                       <Line dataKey="allure_sec_km" name="Allure" stroke={ORANGE} strokeOpacity={0.3} dot={{ r: 1.5, strokeWidth: 0, fill: ORANGE, fillOpacity: 0.4 }} strokeWidth={1} />
                       <Line dataKey="tendance" name="Tendance" stroke={ORANGE} dot={false} strokeWidth={2.5} strokeLinecap="round" />
                     </LineChart>
-                  </ResponsiveContainer>
+                  </CadreGraphique>
                 )}
               </Graphe>
 
               {allures.some((p) => p.efficacite) && (
                 <Graphe titre="Efficacité aérobie" couleur={VERT} sousTitre="Mètres par battement · moyenne sur 5 sorties"
                   note="Plus c'est haut, plus tu vas vite pour un même effort cardiaque : signe de progrès en endurance.">
-                  <ResponsiveContainer width="100%" height={200}>
+                  <CadreGraphique width="100%" height={200}>
                     <LineChart data={allures.filter((p) => p.efficacite)} margin={{ left: 0, right: 0, top: 4 }}>
                       <CartesianGrid {...grille} />
                       <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -277,7 +278,7 @@ export default function StatsCarnet() {
                       <Tooltip cursor={{ stroke: "rgb(var(--gray))", strokeOpacity: 0.3 }} content={<InfoBulle />} />
                       <Line dataKey="efficacite_moy" name="m/battement" stroke={VERT} dot={false} strokeWidth={2.5} strokeLinecap="round" />
                     </LineChart>
-                  </ResponsiveContainer>
+                  </CadreGraphique>
                 </Graphe>
               )}
             </div>

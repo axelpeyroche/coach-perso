@@ -204,6 +204,13 @@
     height: 0.5px;
     background: rgb(var(--sep) / var(--sep-a));
   }
+  /* Séance : les zones cardiaques n'apparaissent que si la liste elle-même est large */
+  .ligne-activite { container-type: inline-size; }
+  .ligne-zones { display: none; }
+  @container (min-width: 640px) {
+    .ligne-zones { display: block; }
+    .ligne-date { min-width: 9.5rem; }
+  }
   button.ligne, a.ligne { @apply w-full text-left transition-colors active:bg-remplissage; }
 
   /* ── Liquid Glass : éléments flottants ──────────────────────────────────

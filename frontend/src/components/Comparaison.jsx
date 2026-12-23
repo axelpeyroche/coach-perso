@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import { getActivites, getComparables, getFlux } from "../api";
 import { fmtDate, fmtDuree, nombre, sportInfo, fmtDistance, APPUIE } from "../carnet";
 import Feuille from "./Feuille";
@@ -206,7 +207,7 @@ function Courbe({ g, lignes, axe, index, onSurvol, ticks }) {
       </div>
       <div className="h-[150px] md:h-[180px] -mx-1" style={{ touchAction: "pan-y" }}
         onTouchEnd={() => onSurvol(null)} onTouchCancel={() => onSurvol(null)}>
-        <ResponsiveContainer width="100%" height="100%">
+        <CadreGraphique label="Comparaison des séances" width="100%" height="100%">
           <LineChart data={lignes} syncId="comparaison" margin={{ top: 6, right: 0, bottom: 0, left: 0 }}
             onMouseMove={(e) => onSurvol(e?.activeTooltipIndex ?? null)} onMouseLeave={() => onSurvol(null)}>
             <CartesianGrid {...grille} />
@@ -220,7 +221,7 @@ function Courbe({ g, lignes, axe, index, onSurvol, ticks }) {
             <Line type="monotone" dataKey={`a_${g.cle}`} stroke={COULEUR_A} strokeWidth={2} dot={false} isAnimationActive={false}
               connectNulls={false} activeDot={{ r: 3.5, strokeWidth: 0, fill: COULEUR_A }} />
           </LineChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       </div>
     </div>
   );

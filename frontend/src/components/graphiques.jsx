@@ -71,6 +71,14 @@ export const axeY = {
   orientation: "right",
 };
 
+// Graphique à deux échelles : chaque axe prend la teinte de sa série (foncée vers la couleur du texte
+// pour rester lisible) et se place de son côté.
+export const axeDouble = (couleur, cote) => ({
+  ...axeY,
+  orientation: cote,
+  tick: { fontSize: 11, fontWeight: 600, fill: `color-mix(in srgb, ${couleur} 72%, rgb(var(--label)))` },
+});
+
 export const grille = { stroke: "rgb(var(--gray))", strokeOpacity: 0.2, vertical: false };
 
 export const curseur = { fill: "rgba(142,142,147,0.12)", radius: 6 };

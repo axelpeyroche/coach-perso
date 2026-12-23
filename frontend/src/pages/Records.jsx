@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
+import CadreGraphique from "../components/CadreGraphique";
 import clsx from "clsx";
 import Card from "../components/Card";
 import Page from "../components/Page";
@@ -82,7 +83,7 @@ function Course({ c }) {
           </div>
           {donnees.length > 1 && (
             <div className="h-44 -ml-2">
-              <ResponsiveContainer width="100%" height="100%">
+              <CadreGraphique label="Progression du record" width="100%" height="100%">
                 <LineChart data={donnees} margin={{ top: 10, right: 8, bottom: 0, left: 0 }}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} {...axeX} tickFormatter={moisAn} minTickGap={40} />
@@ -91,7 +92,7 @@ function Course({ c }) {
                   <Line type="stepAfter" dataKey="temps" name="Record" stroke={ORANGE} strokeWidth={2.5}
                     dot={{ r: 3, fill: ORANGE }} isAnimationActive={false} />
                 </LineChart>
-              </ResponsiveContainer>
+              </CadreGraphique>
             </div>
           )}
           <div className="mt-2 divide-y-[0.5px] divide-separateur">

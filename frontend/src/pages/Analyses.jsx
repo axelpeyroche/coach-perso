@@ -4,8 +4,9 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart, Bar, LineChart, Line, ComposedChart, Area, ScatterChart, Scatter, ZAxis,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceArea, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceArea, Cell,
 } from "recharts";
+import CadreGraphique, { TitreGraphique } from "../components/CadreGraphique";
 import clsx from "clsx";
 import Card from "../components/Card";
 import Page from "../components/Page";
@@ -14,7 +15,7 @@ import { Section, Segmente, Onglets, Chevron, Squelettes } from "../components/u
 import Aide, { FicheAide } from "../components/Aide";
 import Feuille from "../components/Feuille";
 import { GLOSSAIRE } from "../glossaire";
-import { axeX, axeY, grille, curseur, InfoBulle, Legende, GRIS, zoom, plageHabituelle } from "../components/graphiques";
+import { axeX, axeY, axeDouble, grille, curseur, InfoBulle, Legende, GRIS, zoom, plageHabituelle } from "../components/graphiques";
 import PoidsAnalyse from "../components/Poids";
 import { JournalDouleurs, JoursMarques } from "../components/Corps";
 import { ProfilAthlete, RadarProfil, Musculation } from "../components/Capacites";
@@ -85,7 +86,7 @@ function Graphe({ titre, couleur, sousTitre, action, children, note, className, 
         </div>
         {action}
       </div>
-      {children}
+      <TitreGraphique.Provider value={titre}>{children}</TitreGraphique.Provider>
       {note && <p className="text-[12px] text-label-2 mt-3">{note}</p>}
     </Card>
   );
@@ -103,6 +104,43 @@ function Tuile({ label, value, sub }) {
 
 const Vide = ({ children }) => <p className="text-[15px] text-label-2">{children}</p>;
 
+// Où se situe la fraîcheur : mêmes seuils que l'état affiché (part de la forme de fond, calculs.etat_forme),
+// graduée en points de fraîcheur, avec la plage habituelle des six derniers mois.
+const SEUILS_FRAICHEUR = [-0.3, -0.1, 0.05, 0.25];
+const COULEURS_FRAICHEUR = [ROUGE, ORANGE, GRIS, VERT, BLEU];
+function JaugeFraicheur({ ctl, tsb, points }) {
+  if (!(ctl >= 5)) return null;
+  const pos = (part) => Math.max(0, Math.min(100, (part + 0.5) * 100));
+  const limites = [0, ...SEUILS_FRAICHEUR.map(pos), 100];
+  const x = pos(tsb / ctl);
+  const plage = plageHabituelle(points.slice(-180).map((p) => p.tsb));
+  const [bas, haut] = plage ? plage.map((v) => pos(v / ctl)) : [];
+  return (
+    <div className="mt-4">
+      <div className="relative h-4" role="img"
+        aria-label={`Fraîcheur ${signe(tsb)} : équilibre entre ${signe(-0.1 * ctl)} et ${signe(0.05 * ctl)}${plage ? `, plage habituelle de ${signe(plage[0])} à ${signe(plage[1])}` : ""}`}>
+        <div className="absolute inset-x-0 top-1 h-2 flex gap-[2px] rounded-full overflow-hidden">
+          {COULEURS_FRAICHEUR.map((c, i) => (
+            <span key={i} style={{ width: `${limites[i + 1] - limites[i]}%`, background: c, opacity: x >= limites[i] && x <= limites[i + 1] ? 0.9 : 0.35 }} />
+          ))}
+        </div>
+        <span className="absolute top-0 w-4 h-4 -ml-2 rounded-full bg-label ring-2 ring-surface" style={{ left: `clamp(8px, ${x}%, calc(100% - 8px))` }} />
+      </div>
+      {plage && haut > bas && (
+        <div aria-hidden className="relative h-1 mt-1">
+          <span className="absolute h-1 rounded-full bg-label-3" style={{ left: `${bas}%`, width: `${haut - bas}%` }} />
+        </div>
+      )}
+      <div aria-hidden className="relative h-4 mt-1 text-[11px] text-label-2 chiffres">
+        {SEUILS_FRAICHEUR.map((s) => (
+          <span key={s} className="absolute -translate-x-1/2" style={{ left: `${pos(s)}%` }}>{signe(s * ctl)}</span>
+        ))}
+      </div>
+      {plage && <p className="text-[12px] text-label-2 mt-1">Trait gris : ta plage habituelle sur 6 mois, de {signe(plage[0])} à {signe(plage[1])}.</p>}
+    </div>
+  );
+}
+
 // ── Forme / fatigue ────────────────────────────────────────────────────────
 function FormeFatigue({ f }) {
   const [periode, setPeriode] = useState(180);
@@ -112,9 +150,10 @@ function FormeFatigue({ f }) {
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       <Card>
-        <p className="text-[13px] font-semibold text-label-2">Aujourd'hui</p>
+        <p className="text-[13px] font-semibold text-label-2">Fraîcheur aujourd'hui</p>
         <p className="font-rounded text-[34px] leading-10 font-bold chiffres mt-1">{signe(a.tsb)}</p>
         <span className={clsx("badge text-[12px]", ETATS[a.etat.code])}>{a.etat.label}</span>
+        <JaugeFraicheur ctl={a.ctl} tsb={a.tsb} points={f.points} />
         <div className="grid grid-cols-2 gap-2 mt-3">
           <Tuile label="Forme (CTL)" value={nombre(a.ctl, 0)} />
           <Tuile label="Fatigue (ATL)" value={nombre(a.atl, 0)} />
@@ -128,7 +167,7 @@ function FormeFatigue({ f }) {
       <div className="lg:col-span-2 min-w-0">
         <Graphe className="h-full" titre="Forme, fatigue, fraîcheur" couleur={BLEU} sousTitre="Moyennes exponentielles 42 j / 7 j de la charge"
           action={<Segmente valeur={periode} onChange={setPeriode} options={[[90, "3 m"], [180, "6 m"], [365, "1 an"]]} />}>
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -144,7 +183,7 @@ function FormeFatigue({ f }) {
                   label={{ value: r.titre, position: "insideTopLeft", fontSize: 10, fill: ORANGE }} />
               ))}
             </ComposedChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "Forme (CTL)", couleur: BLEU }, { label: "Fatigue (ATL)", couleur: ROSE }, { label: "Fraîcheur (TSB)", couleur: VERT }]} />
         </Graphe>
       </div>
@@ -190,7 +229,7 @@ function Zones({ z }) {
       </Card>
       <div className="lg:col-span-2 min-w-0">
         <Graphe className="h-full" titre="Temps par zone" couleur={VERT} sousTitre="% du temps hebdomadaire · 26 semaines">
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <BarChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -203,7 +242,7 @@ function Zones({ z }) {
                   radius={i === 5 ? [4, 4, 0, 0] : 0} />
               ))}
             </BarChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[1, 2, 3, 4, 5].map((i) => ({ label: `Z${i}`, couleur: ZONES_COUL[i - 1] }))} />
         </Graphe>
       </div>
@@ -331,7 +370,7 @@ function ZonesEvolution({ e, actuelles }) {
             <Segmente options={[[26, "6 m"], [52, "1 an"], [104, "2 ans"]]} valeur={periode} onChange={setPeriode} />
           </div>}>
           {g.data.length ? (
-            <ResponsiveContainer width="100%" height={260}>
+            <CadreGraphique width="100%" height={260}>
               <ComposedChart data={g.data} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={28} />
@@ -345,7 +384,7 @@ function ZonesEvolution({ e, actuelles }) {
                     stroke={ZONES_COUL[i - 1]} strokeWidth={1} fill={ZONES_COUL[i - 1]} fillOpacity={0.55} />
                 ))}
               </ComposedChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           ) : <Vide>{vue === "fc" ? "Il manque des séances avec la FC enregistrée à la montre." : "Il manque des efforts soutenus de 3 à 20 min avec le GPS (une séance de fractionné ou une course suffit) pour estimer l'allure critique."}</Vide>}
           <Legende items={[1, 2, 3, 4, 5].map((i) => ({ label: `Z${i} ${NOMS_ZONES[i - 1]}`, couleur: ZONES_COUL[i - 1] }))} />
         </Graphe>
@@ -392,7 +431,7 @@ function Recuperation({ r }) {
         </Card>
         <div className="lg:col-span-2 min-w-0">
           <Graphe className="h-full" titre="Variabilité cardiaque" couleur={VIOLET} sousTitre="90 jours · bande = ta normale (réf. ± 1 écart-type)" note={noteMarques}>
-            <ResponsiveContainer width="100%" height={240}>
+            <CadreGraphique width="100%" height={240}>
               <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -404,12 +443,12 @@ function Recuperation({ r }) {
                 <Line dataKey="vfc" name="VFC (ms)" stroke={VIOLET} strokeOpacity={0.35} strokeWidth={1} dot={{ r: 1.5, strokeWidth: 0, fill: VIOLET }} connectNulls />
                 <Line dataKey="vfc_moy7" name="Moyenne 7 j" stroke={VIOLET} strokeWidth={2.5} dot={false} connectNulls />
               </ComposedChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           </Graphe>
         </div>
       </div>
       <Graphe titre="FC au repos" couleur={ROSE} sousTitre={plageFc ? "90 jours · bande = ta plage habituelle (moyenne ± 1 écart-type)" : "90 jours"}>
-          <ResponsiveContainer width="100%" height={180}>
+          <CadreGraphique width="100%" height={180}>
             <LineChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -421,7 +460,7 @@ function Recuperation({ r }) {
               <Line dataKey="fc_ref" name="Référence" stroke={GRIS} strokeDasharray="4 4" dot={false} connectNulls />
               <Line dataKey="fc_repos" name="FC repos" stroke={ROSE} strokeWidth={2} dot={false} connectNulls />
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
       </Graphe>
     </>
   );
@@ -617,13 +656,13 @@ function Nuits({ r }) {
         note="Une FC nocturne plus haute que d'habitude signale souvent fatigue, stress, alcool ou maladie qui couve. Repère : 7 h de sommeil (pointillés).">
         {avecPhases && <Legende items={[...PHASES.map((f) => ({ label: f.label, couleur: f.couleur })), { label: "Sans phase", couleur: GRIS },
           ...(aEveil ? [{ label: EVEIL.label, couleur: EVEIL.couleur }] : [])]} />}
-        <ResponsiveContainer width="100%" height={220}>
+        <CadreGraphique width="100%" height={220}>
           <ComposedChart data={nuits} margin={{ left: 0, right: 0, top: 4 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} minTickGap={32} />
             {zoom(nuits)}
-            <YAxis yAxisId="h" {...axeY} domain={[0, (m) => Math.max(10, Math.ceil(m))]} allowDecimals={false} />
-            {aFc && <YAxis yAxisId="fc" orientation="right" {...axeY} domain={["dataMin - 3", "dataMax + 3"]} />}
+            <YAxis yAxisId="h" {...axeDouble(INDIGO, "left")} domain={[0, (m) => Math.max(10, Math.ceil(m))]} allowDecimals={false} width={28} />
+            {aFc && <YAxis yAxisId="fc" {...axeDouble(ROSE, "right")} domain={["dataMin - 3", "dataMax + 3"]} />}
             <Tooltip cursor={curseur} content={<InfoBulle format={(v, p) => (p.dataKey === "fc_sommeil" ? `${nombre(v, 0)} bpm` : hm(v))} />} />
             <ReferenceLine yAxisId="h" y={7} stroke={GRIS} strokeDasharray="4 4" />
             <Bar yAxisId="h" dataKey="duree" name={avecPhases ? "Sans phase" : "Sommeil"} stackId="n" fill={avecPhases ? GRIS : INDIGO} fillOpacity={0.8} maxBarSize={10} />
@@ -634,13 +673,13 @@ function Nuits({ r }) {
             {aEveil && <Bar yAxisId="h" dataKey={EVEIL.cle} name={EVEIL.label} stackId="n" fill={EVEIL.couleur} maxBarSize={10} />}
             {aFc && <Line yAxisId="fc" dataKey="fc_sommeil" name="FC sommeil" stroke={ROSE} strokeWidth={2} dot={{ r: 2, strokeWidth: 0, fill: ROSE }} connectNulls />}
           </ComposedChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       </Graphe>
       <div className="grid gap-3 lg:grid-cols-2">
         <Graphe titre="SpO2 nocturne" couleur={CYAN} sousTitre="saturation moyenne en oxygène pendant la nuit"
           note="Normalement entre 95 et 100 %. Des nuits régulièrement sous 93 % méritent d'en parler à un médecin.">
           {spo2.length ? (
-            <ResponsiveContainer width="100%" height={180}>
+            <CadreGraphique width="100%" height={180}>
               <LineChart data={spo2} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -650,14 +689,14 @@ function Nuits({ r }) {
                 <ReferenceLine y={95} stroke={GRIS} strokeDasharray="4 4" />
                 <Line dataKey="spo2" name="SpO2" stroke={CYAN} strokeWidth={2} dot={{ r: 2, strokeWidth: 0, fill: CYAN }} connectNulls />
               </LineChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           ) : <Vide>Pas de SpO2 pour ces nuits : active sa mesure nocturne sur la montre et son envoi {m.reglage}.</Vide>}
         </Graphe>
         <Graphe titre="Score de sommeil" couleur={VIOLET} sousTitre={score.length ? `sur 100, calculé par ${m.source}` : "pas encore reçu"}
           note={m.apple ? "Apple ne partage son propre score avec aucune autre app : celui-ci est calculé par Intervals Companion à partir de la nuit, il peut donc différer de quelques points de celui de l'app Santé."
             : `Score calculé par ${m.source} et transmis par Intervals.icu.`}>
           {score.length ? (
-            <ResponsiveContainer width="100%" height={180}>
+            <CadreGraphique width="100%" height={180}>
               <BarChart data={score} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -666,7 +705,7 @@ function Nuits({ r }) {
                 <Tooltip cursor={curseur} content={<InfoBulle format={(v) => `${nombre(v, 0)} / 100`} />} />
                 <Bar dataKey="score_sommeil" name="Score" fill={VIOLET} radius={[3, 3, 0, 0]} maxBarSize={10} />
               </BarChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           ) : <Vide>{m.apple ? "Active « Sleep score » dans l'app Intervals Companion" : `Active l'envoi du score de sommeil ${m.reglage}`} : le score arrivera à la synchro suivante.</Vide>}
         </Graphe>
       </div>
@@ -697,7 +736,7 @@ function Vma({ v }) {
         <Tuile label="Allure VMA (100 %)" value={allureVma(act ?? t?.vma, 1)} sub={`90 % : ${allureVma(act ?? t?.vma, 0.9)}`} />
         <Tuile label="Endurance (65-75 %)" value={allureVma(act ?? t?.vma, 0.7)} sub={`${allureVma(act ?? t?.vma, 0.75)} → ${allureVma(act ?? t?.vma, 0.65)}`} />
       </div>
-      <ResponsiveContainer width="100%" height={240}>
+      <CadreGraphique width="100%" height={240}>
         <ComposedChart data={data} margin={{ left: 0, right: 0, top: 8 }}>
           <CartesianGrid {...grille} />
           <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -710,7 +749,7 @@ function Vma({ v }) {
           <Line dataKey="test" name="Test demi-Cooper" stroke="none" isAnimationActive={false}
             dot={{ r: 6, fill: VIOLET, stroke: "white", strokeWidth: 2 }} activeDot={{ r: 7 }} />
         </ComposedChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
       <Legende items={[{ label: "VMA estimée", couleur: VIOLET }, { label: "Meilleurs efforts", couleur: ORANGE }, { label: "FC de réserve", couleur: ROSE }]} />
     </Graphe>
   );
@@ -762,7 +801,7 @@ function Course({ c }) {
 
         <Graphe titre="Meilleur temps par mois" couleur={ORANGE} sousTitre={dist}>
           {evol.some((e) => e[dist]) ? (
-            <ResponsiveContainer width="100%" height={200}>
+            <CadreGraphique width="100%" height={200}>
               <LineChart data={evol} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -771,7 +810,7 @@ function Course({ c }) {
                 <Tooltip cursor={ligneCurseur} content={<InfoBulle format={hms} />} />
                 <Line dataKey={dist} name={dist} stroke={ORANGE} strokeWidth={2.5} dot={{ r: 3, strokeWidth: 0, fill: ORANGE }} connectNulls />
               </LineChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           ) : <Vide>Pas encore de données sur {dist}.</Vide>}
         </Graphe>
       </div>
@@ -782,17 +821,17 @@ function Course({ c }) {
           note="Les quatre temps viennent de ta meilleure sortie des 90 jours précédents (formule de Riegel) : ils évoluent ensemble, d'où une seule courbe. Plus elle monte, plus tu vas vite ; elle reste à plat tant que cette sortie est dans la fenêtre. Survole ou touche la courbe pour voir les temps d'une semaine. Le marathon reste très optimiste sans grosses sorties longues.">
           <div className="flex flex-col md:flex-row gap-3">
             <div className="flex-1 min-w-0">
-              <ResponsiveContainer width="100%" height={220}>
+              <CadreGraphique width="100%" height={220}>
                 <LineChart data={preds} margin={{ left: 0, right: 8, top: 4 }}
                   onMouseMove={(e) => setSurvolPred(e?.activeTooltipIndex ?? null)} onMouseLeave={() => setSurvolPred(null)}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="label" {...axeX} minTickGap={32} />
                   {zoom(preds)}
-                  <YAxis hide reversed domain={[(m) => m * 0.97, (m) => m * 1.03]} />
+                  <YAxis hide reversed tickFormatter={hms} domain={[(m) => m * 0.97, (m) => m * 1.03]} />
                   <Tooltip cursor={ligneCurseur} content={() => null} />
-                  <Line dataKey="10 km" stroke={BLEU} strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: BLEU, stroke: "white", strokeWidth: 2 }} connectNulls />
+                  <Line dataKey="10 km" name="10 km" stroke={BLEU} strokeWidth={2.5} dot={false} activeDot={{ r: 5, fill: BLEU, stroke: "white", strokeWidth: 2 }} connectNulls />
                 </LineChart>
-              </ResponsiveContainer>
+              </CadreGraphique>
             </div>
             {pointPred && (
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-2 gap-2 md:w-80 md:self-center shrink-0">
@@ -809,7 +848,7 @@ function Course({ c }) {
         <Graphe titre="Dérive cardiaque" couleur={ROUGE} sousTitre="Sorties de 40 min et plus"
           note="Perte d'efficacité (vitesse / FC) entre la 1re et la 2e moitié, hors 10 premières minutes. Sous 5 % : endurance de base solide sur cette durée.">
           {derives.length ? (
-            <ResponsiveContainer width="100%" height={200}>
+            <CadreGraphique width="100%" height={200}>
               <BarChart data={derives} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -819,7 +858,7 @@ function Course({ c }) {
                 <ReferenceLine y={5} stroke={ROUGE} strokeDasharray="4 4" />
                 <Bar dataKey="derive_pct" name="Dérive" fill={ROUGE} fillOpacity={0.8} radius={[3, 3, 3, 3]} maxBarSize={12} />
               </BarChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           ) : <Vide>Calculée à partir du flux de FC d'Intervals.icu sur les sorties d'au moins 40 min.</Vide>}
         </Graphe>
 
@@ -896,19 +935,19 @@ function Monotonie({ m }) {
       </Card>
       <div className="lg:col-span-2 min-w-0">
         <Graphe className="h-full" titre="Contrainte et monotonie" couleur={ORANGE} sousTitre="Par semaine complète · 26 semaines">
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={24} />
               {zoom(data)}
-              <YAxis yAxisId="c" {...axeY} width={44} />
-              <YAxis yAxisId="m" orientation="right" {...axeY} domain={[0, (x) => Math.max(3, Math.ceil(x))]} width={28} />
+              <YAxis yAxisId="c" {...axeDouble(ORANGE, "left")} width={44} />
+              <YAxis yAxisId="m" {...axeDouble(VIOLET, "right")} tickFormatter={(v) => nombre(v, 1)} domain={[0, (x) => Math.max(3, Math.ceil(x))]} width={32} />
               <Tooltip cursor={curseur} content={<InfoBulle format={(v, p) => nombre(v, p.dataKey === "monotonie" ? 1 : 0)} />} />
               <ReferenceLine yAxisId="m" y={2} stroke={ROUGE} strokeDasharray="4 4" />
               <Bar yAxisId="c" dataKey="contrainte" name="Contrainte" fill={ORANGE} fillOpacity={0.75} radius={[3, 3, 0, 0]} maxBarSize={14} />
               <Line yAxisId="m" dataKey="monotonie" name="Monotonie" stroke={VIOLET} strokeWidth={2.5} dot={{ r: 2, strokeWidth: 0, fill: VIOLET }} connectNulls />
             </ComposedChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "Contrainte (gauche)", couleur: ORANGE }, { label: "Monotonie (droite, seuil 2)", couleur: VIOLET }]} />
         </Graphe>
       </div>
@@ -957,7 +996,7 @@ function SignauxNuit({ s }) {
       )}
       <Segmente className="mb-3" valeur={cle} onChange={setCle} options={Object.entries(SIGNAUX).map(([k, v]) => [k, v.label])} />
       {aDonnees ? (
-        <ResponsiveContainer width="100%" height={180}>
+        <CadreGraphique width="100%" height={180}>
           <LineChart data={data} margin={{ left: 0, right: 0, top: 6 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -971,7 +1010,7 @@ function SignauxNuit({ s }) {
                   stroke={p.payload.alerte ? "white" : "none"} strokeWidth={1.5} />
               ))} />
           </LineChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       ) : <Vide>Pas de {info.label.toLowerCase()} transmise pour ces nuits.</Vide>}
       <Legende items={[{ label: info.label, couleur: info.couleur }, { label: "Ta normale", couleur: GRIS }, { label: "Nuit inhabituelle", couleur: ROUGE }]} />
     </Graphe>
@@ -1028,7 +1067,7 @@ function Pas({ p }) {
         <Tuile label={vue.labelMoy} value={milliers(vue.moyenne)} />
         <Tuile label="Jours ≥ 10 000" value={`${p.jours_10k_28j ?? 0}`} sub="sur 28 jours" />
       </div>
-      <ResponsiveContainer width="100%" height={180}>
+      <CadreGraphique width="100%" height={180}>
         <ComposedChart data={vue.data} margin={{ left: 0, right: 0, top: 4 }}>
           <CartesianGrid {...grille} />
           <XAxis dataKey="label" {...axeX} minTickGap={32} />
@@ -1041,7 +1080,7 @@ function Pas({ p }) {
             fill={VERT} fillOpacity={jour ? 0.45 : 0.7} radius={[2, 2, 0, 0]} maxBarSize={jour ? 8 : 14} />
           {jour && <Line dataKey="moy7" name="Moyenne 7 j" stroke={VERT} strokeWidth={2.5} dot={false} connectNulls />}
         </ComposedChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
     </Graphe>
   );
 }
@@ -1089,13 +1128,13 @@ function DetteSommeil({ s }) {
       <div className="lg:col-span-2 min-w-0">
         <Graphe className="h-full" titre="Durée des nuits et dette" couleur={INDIGO} sousTitre="60 jours · barres = nuit, ligne = dette cumulée sur 7 nuits"
           note="La dette additionne ce qui manque chaque nuit par rapport à ton besoin, sur les 7 dernières nuits (une nuit plus longue la rembourse en partie). Au-delà de 5 h, vigilance et récupération baissent nettement.">
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} minTickGap={32} />
               {zoom(data)}
-              <YAxis yAxisId="h" {...axeY} domain={[0, (m) => Math.max(10, Math.ceil(m))]} allowDecimals={false} width={28} />
-              <YAxis yAxisId="d" orientation="right" {...axeY} width={28} allowDecimals={false} />
+              <YAxis yAxisId="h" {...axeDouble(INDIGO, "left")} domain={[0, (m) => Math.max(10, Math.ceil(m))]} allowDecimals={false} width={28} />
+              <YAxis yAxisId="d" {...axeDouble(ROUGE, "right")} width={28} allowDecimals={false} />
               <Tooltip cursor={curseur} content={<InfoBulle format={(v) => hm(v)} />} />
               <ReferenceLine yAxisId="h" y={s.besoin_h} stroke={GRIS} strokeDasharray="4 4" />
               <Bar yAxisId="h" dataKey="heures" name="Nuit" radius={[2, 2, 0, 0]} maxBarSize={10}>
@@ -1103,7 +1142,7 @@ function DetteSommeil({ s }) {
               </Bar>
               <Line yAxisId="d" dataKey="dette_7j" name="Dette 7 nuits" stroke={ROUGE} strokeWidth={2} dot={false} connectNulls />
             </ComposedChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "Nuit", couleur: INDIGO }, { label: `Nuit courte (< ${hm(s.besoin_h - 1)})`, couleur: ORANGE }, { label: "Dette 7 nuits (droite)", couleur: ROUGE }]} />
         </Graphe>
       </div>
@@ -1135,7 +1174,7 @@ function EffortsDuree({ e, courbe }) {
         {hist.length > 1 && (
           <div className="mt-3">
             <p className="text-[12px] text-label-2 mb-1">Évolution (90 j glissants, fin de mois)</p>
-            <ResponsiveContainer width="100%" height={90}>
+            <CadreGraphique label="Évolution de l'allure critique" width="100%" height={90}>
               <LineChart data={hist} margin={{ left: 0, right: 0, top: 4 }}>
                 <XAxis dataKey="label" {...axeX} minTickGap={24} />
                 {zoom(hist)}
@@ -1143,7 +1182,7 @@ function EffortsDuree({ e, courbe }) {
                 <Tooltip cursor={ligneCurseur} content={<InfoBulle format={allure} />} />
                 <Line dataKey="allure_sec_km" name="Allure critique" stroke={ORANGE} strokeWidth={2} dot={{ r: 2, strokeWidth: 0, fill: ORANGE }} />
               </LineChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           </div>
         )}
         <p className="text-[12px] text-label-3 mt-3">
@@ -1154,7 +1193,7 @@ function EffortsDuree({ e, courbe }) {
       <div id="courbe_allure" className="lg:col-span-2 min-w-0 scroll-mt-24">
         {courbe?.points?.length ? <CourbeAllure c={courbe} className="h-full" /> : <Graphe className="h-full" titre="Courbe des meilleurs efforts" couleur={ORANGE} sousTitre="Meilleure allure tenue sur chaque durée (passages GPS)"
           note="Une courbe actuelle proche du record sur les durées longues traduit une bonne endurance ; un écart sur les durées courtes, un manque de vitesse.">
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <LineChart data={data} margin={{ left: 0, right: 8, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="label" {...axeX} interval={0} />
@@ -1165,7 +1204,7 @@ function EffortsDuree({ e, courbe }) {
               <Line dataKey="an_dernier" name="Il y a un an" stroke={CYAN} strokeWidth={1.5} dot={{ r: 2, strokeWidth: 0, fill: CYAN }} connectNulls />
               <Line dataKey="actuel" name="90 derniers jours" stroke={ORANGE} strokeWidth={3} dot={{ r: 3, strokeWidth: 0, fill: ORANGE }} connectNulls />
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={[{ label: "90 derniers jours", couleur: ORANGE }, { label: "Il y a un an", couleur: CYAN }, { label: "Record", couleur: GRIS }]} />
         </Graphe>}
       </div>
@@ -1189,7 +1228,7 @@ function Efficacite({ ef }) {
         <Tuile label="Tendance" value={ef.tendance_pct != null ? <span className={ef.tendance_pct >= 0 ? "text-ios-green" : "text-ios-red"}>{signe(ef.tendance_pct, 1)} %</span> : "—"}
           sub={ef.tendance_pct == null ? "pas assez de sorties" : null} />
       </div>
-      <ResponsiveContainer width="100%" height={220}>
+      <CadreGraphique width="100%" height={220}>
         <ComposedChart data={data} margin={{ left: 0, right: 8, top: 4 }}>
           <CartesianGrid {...grille} />
           <XAxis {...axeX} {...axeTemps} ticks={debutsDeMois(data)} />
@@ -1198,7 +1237,7 @@ function Efficacite({ ef }) {
           <Line dataKey="ef" name="Sortie" stroke="none" isAnimationActive={false} dot={{ r: 3, strokeWidth: 0, fill: VERT, fillOpacity: 0.45 }} activeDot={{ r: 5 }} />
           <Line dataKey="ef_mois" name="Médiane du mois" stroke={VERT} strokeWidth={2.5} dot={false} connectNulls />
         </ComposedChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
       <Legende items={[{ label: "Sortie facile", couleur: VERT }, { label: "Médiane du mois", couleur: VERT }]} />
     </Graphe>
   );
@@ -1215,7 +1254,7 @@ function Durabilite({ d }) {
       sousTitre={moyRecente != null ? `Sorties de 1 h 15 et plus · 5 dernières : ${signe(moyRecente, 1)} %` : "Sorties de 1 h 15 et plus"}
       note="Perte d'efficacité (vitesse / FC) entre le premier et le dernier quart de la sortie. Sous 3 % : le moteur tient la distance ; au-delà de 5 %, l'endurance lâche en fin de sortie (alimentation, hydratation, volume de base).">
       {data.length ? (
-        <ResponsiveContainer width="100%" height={200}>
+        <CadreGraphique width="100%" height={200}>
           <BarChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -1239,7 +1278,7 @@ function Durabilite({ d }) {
               {data.map((x) => <Cell key={`${x.activite_id}-${x.date}`} fill={couleurDurab(x.durabilite_pct)} fillOpacity={0.85} />)}
             </Bar>
           </BarChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       ) : <Vide>Calculée à la synchro sur les sorties à pied d'au moins 1 h 15 avec la FC.</Vide>}
     </Graphe>
   );
@@ -1283,7 +1322,7 @@ function Foulee({ f }) {
         </p>
         {m.ancien != null && <p className="text-[12px] text-label-2">contre {fmt(m.ancien)} les 6 mois d'avant</p>}
       </div>
-      <ResponsiveContainer width="100%" height={220}>
+      <CadreGraphique width="100%" height={220}>
         <ComposedChart data={data} margin={{ left: 0, right: 8, top: 4 }}>
           <CartesianGrid {...grille} />
           <XAxis {...axeX} {...axeTemps} ticks={debutsDeMois(data)} />
@@ -1293,7 +1332,7 @@ function Foulee({ f }) {
           <Line dataKey="v" name="Allure comparable" stroke="none" isAnimationActive={false} dot={{ r: 3, strokeWidth: 0, fill: CYAN, fillOpacity: 0.6 }} activeDot={{ r: 5 }} />
           <Line dataKey="v_mois" name="Médiane du mois" stroke={CYAN} strokeWidth={2.5} dot={false} connectNulls />
         </ComposedChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
       <Legende items={[{ label: "Allure comparable", couleur: CYAN }, { label: "Autre allure", couleur: GRIS }, { label: "Médiane du mois", couleur: CYAN }]} />
     </Graphe>
   );
@@ -1326,19 +1365,19 @@ function Denivele({ d }) {
         </Card>
         <div className="lg:col-span-2 min-w-0">
           <Graphe className="h-full" titre="Volume et dénivelé" couleur={VERT} sousTitre="Course, trail et randonnée · par semaine">
-            <ResponsiveContainer width="100%" height={240}>
+            <CadreGraphique width="100%" height={240}>
               <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={24} />
                 {zoom(data)}
-                <YAxis yAxisId="m" {...axeY} width={44} />
-                <YAxis yAxisId="km" orientation="right" {...axeY} width={32} />
+                <YAxis yAxisId="m" {...axeDouble(VERT, "left")} width={44} />
+                <YAxis yAxisId="km" {...axeDouble(BLEU, "right")} width={32} />
                 <Tooltip cursor={curseur} content={<InfoBulle format={(v, p) => (p.dataKey === "dplus" ? `${nombre(v, 0)} m` : `${nombre(v, 1)} km`)} />} />
                 <Bar yAxisId="m" dataKey="dplus" name="D+" fill={VERT} fillOpacity={0.6} radius={[3, 3, 0, 0]} maxBarSize={14} />
                 <Line yAxisId="km" dataKey="km" name="Km" stroke={BLEU} strokeWidth={2} dot={false} />
                 <Line yAxisId="km" dataKey="km_effort" name="Km-effort" stroke={BLEU} strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
               </ComposedChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
             <Legende items={[{ label: "D+ m (gauche)", couleur: VERT }, { label: "Km et km-effort en pointillés (droite)", couleur: BLEU }]} />
           </Graphe>
         </div>
@@ -1381,7 +1420,7 @@ function RespectPlan({ p }) {
       <div className="grid gap-3 lg:grid-cols-3">
         <div className="lg:col-span-2 min-w-0">
           <Graphe className="h-full" titre="Séances par semaine" couleur={VERT} sousTitre="Réalisées, sautées, manquées">
-            <ResponsiveContainer width="100%" height={220}>
+            <CadreGraphique width="100%" height={220}>
               <ComposedChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -1393,7 +1432,7 @@ function RespectPlan({ p }) {
                 <Bar dataKey="manquees" name="Manquées" stackId="s" fill={ROUGE} maxBarSize={14} />
                 <Bar dataKey="a_venir" name="À venir" stackId="s" fill={GRIS} fillOpacity={0.35} maxBarSize={14} radius={[4, 4, 0, 0]} />
               </ComposedChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
             <Legende items={[{ label: "Réalisées", couleur: VERT }, { label: "Sautées", couleur: ORANGE }, { label: "Manquées", couleur: ROUGE }, { label: "À venir", couleur: GRIS }]} />
           </Graphe>
         </div>
@@ -1413,7 +1452,7 @@ function RespectPlan({ p }) {
         </Card>
       </div>
       <Graphe titre="Durée prévue vs réalisée" couleur={BLEU} sousTitre="Heures par semaine (séances rapprochées du plan)">
-        <ResponsiveContainer width="100%" height={180}>
+        <CadreGraphique width="100%" height={180}>
           <BarChart data={data} margin={{ left: 0, right: 0, top: 4 }} barGap={2}>
             <CartesianGrid {...grille} />
             <XAxis dataKey="label" {...axeX} minTickGap={24} />
@@ -1423,7 +1462,7 @@ function RespectPlan({ p }) {
             <Bar dataKey="h_prevue" name="Prévu" fill={GRIS} fillOpacity={0.45} radius={[3, 3, 0, 0]} maxBarSize={10} />
             <Bar dataKey="h_reelle" name="Réalisé" fill={BLEU} radius={[3, 3, 0, 0]} maxBarSize={10} />
           </BarChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
         <Legende items={[{ label: "Prévu", couleur: GRIS }, { label: "Réalisé", couleur: BLEU }]} />
       </Graphe>
     </>
@@ -1467,7 +1506,7 @@ function Annuel({ y }) {
           <div className="overflow-x-auto scrollbar-hide -mx-4 px-4 mb-3">
             <Segmente valeur={m} onChange={setM} options={METRIQUES.map(([k, l]) => [k, l])} />
           </div>
-          <ResponsiveContainer width="100%" height={240}>
+          <CadreGraphique width="100%" height={240}>
             <LineChart data={y.courbes[m]} margin={{ left: 0, right: 0, top: 4 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="semaine" {...axeX} tickFormatter={(s) => `S${s}`} minTickGap={24} />
@@ -1479,7 +1518,7 @@ function Annuel({ y }) {
                   strokeWidth={i === y.annees.length - 1 ? 3 : 1.5} strokeOpacity={i === y.annees.length - 1 ? 1 : 0.8} />
               ))}
             </LineChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
           <Legende items={y.annees.map((a, i) => ({ label: String(a), couleur: coul(i) }))} />
         </Graphe>
       </div>
@@ -1507,7 +1546,7 @@ function Annuel({ y }) {
 // ── Corrélations ──────────────────────────────────────────────────────────
 function Correlation({ c }) {
   const ok = c.r != null;
-  const couleur = !ok || c.conforme == null ? GRIS : c.conforme ? VERT : ORANGE;
+  const couleur = !ok || c.conforme == null ? BLEU : c.conforme ? VERT : ORANGE;
   return (
     <Graphe titre={c.titre} couleur={BLEU} aide="correlations"
       sousTitre={ok ? `r = ${nombre(c.r, 2)} · ${c.force} · ${c.n} points` : `${pluriel(c.n, "point")} · il en faut au moins 8`}
@@ -1518,12 +1557,12 @@ function Correlation({ c }) {
       ) : null}
       note={c.explication}>
       {ok ? (
-        <ResponsiveContainer width="100%" height={180}>
+        <CadreGraphique width="100%" height={180}>
           <ScatterChart margin={{ left: 0, right: 0, top: 4, bottom: 4 }}>
             <CartesianGrid {...grille} />
-            <XAxis type="number" dataKey="x" name={c.x_label} {...axeX} domain={["auto", "auto"]} tickFormatter={(v) => nombre(v, 0)} />
+            <XAxis type="number" dataKey="x" name={c.x_label} {...axeX} domain={["auto", "auto"]} tickFormatter={(v) => nombre(v, 1)} />
             <YAxis type="number" dataKey="y" name={c.y_label} {...axeY} domain={["auto", "auto"]} width={40} tickFormatter={(v) => nombre(v, 1)} />
-            <ZAxis range={[24, 24]} />
+            <ZAxis range={[40, 40]} />
             <Tooltip cursor={{ strokeDasharray: "3 3" }} content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const p = payload[0].payload;
@@ -1535,9 +1574,9 @@ function Correlation({ c }) {
                 </div>
               );
             }} />
-            <Scatter data={c.points} fill={couleur} fillOpacity={0.6} />
+            <Scatter data={c.points} isAnimationActive={false} fill={couleur} fillOpacity={0.7} stroke="rgb(var(--surface))" strokeWidth={0.75} />
           </ScatterChart>
-        </ResponsiveContainer>
+        </CadreGraphique>
       ) : <Vide>Le nuage s’affichera à partir de 8 points communs aux deux mesures.</Vide>}
       <p className="text-[11px] text-label-3 mt-1">X : {c.x_label} · Y : {c.y_label}</p>
     </Graphe>

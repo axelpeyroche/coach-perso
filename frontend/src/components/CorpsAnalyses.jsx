@@ -4,8 +4,9 @@ import { Selecteur } from "./Menu";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Cell, LabelList,
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, Cell, LabelList,
 } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import clsx from "clsx";
 import Card from "./Card";
 import Feuille from "./Feuille";
@@ -118,7 +119,7 @@ export function TendanceVfc({ t }) {
           {data.length > 6 && (
             <div className="mt-3">
               <p className="text-[12px] text-label-2 mb-1">Variabilité d'un jour à l'autre (CV sur 7 j), 90 jours</p>
-              <ResponsiveContainer width="100%" height={110}>
+              <CadreGraphique label="Variabilité de la VFC d'un jour à l'autre" width="100%" height={110}>
                 <LineChart data={data} margin={{ left: 0, right: 0, top: 4 }}>
                   <CartesianGrid {...grille} />
                   <XAxis dataKey="label" {...axeX} minTickGap={40} />
@@ -128,7 +129,7 @@ export function TendanceVfc({ t }) {
                   {t.cv_habituel != null && <ReferenceLine y={t.cv_habituel} stroke={GRIS} strokeDasharray="4 4" />}
                   <Line dataKey="cv7" name="CV 7 j" stroke={VIOLET} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
                 </LineChart>
-              </ResponsiveContainer>
+              </CadreGraphique>
             </div>
           )}
         </div>
@@ -365,7 +366,7 @@ export function Chaleur({ c }) {
         </div>
         <div className="min-w-0">
           <p className="text-[12px] text-label-2 mb-1">FC moyenne ramenée à ton allure moyenne, par température</p>
-          <ResponsiveContainer width="100%" height={190}>
+          <CadreGraphique label="Fréquence cardiaque à allure égale, par température" width="100%" height={190}>
             <BarChart data={data} margin={{ left: 0, right: 0, top: 18 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="court" {...axeX} interval={0} />
@@ -376,7 +377,7 @@ export function Chaleur({ c }) {
                 <LabelList dataKey="fc" position="top" formatter={(v) => nombre(v, 0)} style={{ fontSize: 11, fill: GRIS }} />
               </Bar>
             </BarChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
         </div>
       </div>
     </Card>
@@ -420,7 +421,7 @@ export function TendancesLongues({ t }) {
           <Tuile label="Tendance" value={<span className={ton(m.tendance_an)}>{signe(m.tendance_an, dTend)}</span>} sub={`${uCourt}par an`} />
         </div>
         <div className="lg:col-span-2 min-w-0">
-          <ResponsiveContainer width="100%" height={200}>
+          <CadreGraphique label={`${m.label ?? "Mesure"}, moyenne par saison`} width="100%" height={200}>
             <BarChart data={saisons} margin={{ left: 0, right: 0, top: 18 }}>
               <CartesianGrid {...grille} />
               <XAxis dataKey="court" {...axeX} interval={saisons.length > 7 ? "preserveStartEnd" : 0} minTickGap={4} />
@@ -431,7 +432,7 @@ export function TendancesLongues({ t }) {
                 {saisons.length <= 8 && <LabelList dataKey="moy" position="top" formatter={(v) => nombre(v, m.decimales)} style={{ fontSize: 11, fill: GRIS }} />}
               </Bar>
             </BarChart>
-          </ResponsiveContainer>
+          </CadreGraphique>
         </div>
       </div>
       <p className="text-[12px] text-label-3 mt-2">Compare une saison à la même un an plus tôt : la chaleur de l'été ou la coupure de l'hiver faussent la comparaison d'une saison à la suivante.</p>
@@ -568,7 +569,7 @@ export function CompositionCorporelle() {
                 {tracables.map((t) => <option key={t.type} value={t.type}>{t.label}</option>)}
               </Selecteur>
             )}
-            <ResponsiveContainer width="100%" height={180}>
+            <CadreGraphique label={type.label} width="100%" height={180}>
               <LineChart data={serie} margin={{ left: 0, right: 8, top: 6 }}>
                 <CartesianGrid {...grille} />
                 <XAxis dataKey="label" {...axeX} minTickGap={28} interval="preserveStartEnd" padding={{ left: 12, right: 12 }} />
@@ -577,7 +578,7 @@ export function CompositionCorporelle() {
                 <Tooltip cursor={{ stroke: GRIS, strokeOpacity: 0.3 }} content={<InfoBulle format={(v) => `${nombre(v, 1)} ${type.unite}`} />} />
                 <Line dataKey="valeur" name={type.label} stroke={VIOLET} strokeWidth={2.5} dot={{ r: 3, fill: VIOLET, strokeWidth: 0 }} isAnimationActive={false} />
               </LineChart>
-            </ResponsiveContainer>
+            </CadreGraphique>
           </div>
         )}
       </div>

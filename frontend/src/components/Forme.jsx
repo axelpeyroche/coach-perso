@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceArea } from "recharts";
+import CadreGraphique from "./CadreGraphique";
 import { axeX, axeY, grille, InfoBulle, plageHabituelle } from "./graphiques";
 import Card from "./Card";
 import { Section } from "./ui";
@@ -91,7 +92,7 @@ function Courbe({ m }) {
       <p className="text-[12px] text-label-2 chiffres">{[
         m.moy_28j != null && `28 j : ${nombre(m.moy_28j)}`, m.moy_90j != null && `90 j : ${nombre(m.moy_90j)}`,
         plage && `habituel ${nombre(plage[0], 0)}–${nombre(plage[1], 0)}`].filter(Boolean).join(" · ") || " "}</p>
-      <ResponsiveContainer width="100%" height={140} className="mt-2">
+      <CadreGraphique label={m.label} width="100%" height={140} className="mt-2">
         <LineChart data={pts} margin={{ left: 0, right: 0, top: 4 }}>
           <CartesianGrid {...grille} />
           <XAxis dataKey="label" {...axeX} minTickGap={40} />
@@ -101,7 +102,7 @@ function Courbe({ m }) {
           <Line dataKey="valeur" name="Jour" stroke={c} strokeOpacity={0.3} dot={false} strokeWidth={1} />
           <Line dataKey="moy" name="Moyenne 7 j" stroke={c} dot={false} strokeWidth={2.5} strokeLinecap="round" activeDot={{ r: 4, strokeWidth: 0 }} />
         </LineChart>
-      </ResponsiveContainer>
+      </CadreGraphique>
     </div>
   );
 }

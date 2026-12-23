@@ -1,6 +1,22 @@
 import { useState } from "react";
 import { sportInfo, fmtDateHeure, SOURCES, fmtDistance, fmtAllureSec, fmtVitesse, nombre } from "../carnet";
 import FeuilleRpe from "./FeuilleRpe";
+import { ZONES_COULEURS } from "./graphiques";
+
+// Répartition du temps dans les cinq zones cardiaques, en miniature (écrans larges seulement)
+function MiniZones({ zones }) {
+  const total = (zones ?? []).reduce((t, z) => t + (z.min_passees || 0), 0);
+  if (!total) return null;
+  const detail = zones.map((z, i) => (z.min_passees >= 0.5 ? `Z${i + 1} ${Math.round(z.min_passees)} min` : null)).filter(Boolean).join(" · ");
+  return (
+    <span role="img" aria-label={`Zones cardiaques : ${detail}`} title={detail}
+      className="flex h-2 rounded-full overflow-hidden gap-px">
+      {zones.map((z, i) => z.min_passees > 0 && (
+        <span key={i} style={{ width: `${(z.min_passees / total) * 100}%`, background: ZONES_COULEURS[i] }} />
+      ))}
+    </span>
+  );
+}
 
 // Ligne compacte d'une activité (liste du carnet, dernières activités de l'accueil).
 // L'effort estimé par le carnet s'affiche en pastille discrète : la toucher ouvre le
@@ -24,7 +40,7 @@ export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
 
   return (
     <>
-    <button onClick={onClick} className="ligne" style={{ "--inset": "4.25rem" }}>
+    <button onClick={onClick} className="ligne ligne-activite" style={{ "--inset": "4.25rem" }}>
       <span className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-[19px]"
         style={{ backgroundColor: `${s.couleur}26` }}>
         {a.emoji ?? s.emoji}
@@ -51,7 +67,8 @@ export default function ActiviteLigne({ a, onClick, noteRpe = true }) {
           </span>
         ) : <span className="badge mt-1 bg-remplissage text-label-2 chiffres">{pastille}</span>)}
       </span>
-      <span className="text-right shrink-0 self-start pt-0.5">
+      <span className="ligne-zones w-32 shrink-0 mx-3"><MiniZones zones={a.details?.zones_fc} /></span>
+      <span className="text-right shrink-0 self-start pt-0.5 ligne-date">
         <span className="block text-[12px] text-label-2">{fmtDateHeure(a.debut)}</span>
         <span className="block text-[11px] text-label-3">{SOURCES[a.source] ?? a.source}</span>
       </span>
